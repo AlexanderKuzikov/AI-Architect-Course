@@ -20,7 +20,7 @@
 
 | Инструмент | Когда брать | Когда не брать | Модуль |
 |-----------|-------------|----------------|--------|
-| **undici** (встроенный fetch) | Zero deps, Node.js 24, контроль connection pool | Нужны middleware/retry (got проще) | 19 |
+| **undici** (встроенный fetch) | Zero deps, Node.js 26, контроль connection pool | Нужны middleware/retry (got проще) | 19 |
 | **got** | Node.js only, богатый retry, hooks, ESM | Нужен browser + Node.js (ky) | 19 |
 | **ky** | Единый код browser + Node.js | Нужен контроль connection pool (undici) | 19 |
 | **axios** | Legacy codebase, browser + Node.js (только `"axios": "1.14.0"`) | Новые проекты (supply chain risk) | 19 |

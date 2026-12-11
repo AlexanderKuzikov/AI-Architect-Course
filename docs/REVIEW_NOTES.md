@@ -194,3 +194,31 @@
 - [x] Astro 7.3.6 — Content Layer обязателен с 5.x; `defineLiveCollection` для live-данных.
 - [x] Beasties 0.5.4, csso 5.0.5, Vite 8.3.3 (docs v8.3.1) — таблицы 29 в норме.
 - [x] Playwright 1.63.0, testcontainers 12.2.0 — модуль 21 в норме.
+
+## 2026-12-11 — декабрьская сверка: платформы, пакеты, API
+
+**Метод:** эталон платформ снят по первоисточникам (schedule.json Node, devguide Python, php.net, go.dev, postgresql.org), пакеты — по registry.npmjs.org и pypi.org, спецификации — по modelcontextprotocol.io, a2a-protocol.org, genai.owasp.org. Каждое число в модулях сверено с этим эталоном; правки вносили три модели, перекрёстно проверяли друг друга.
+
+**Подтверждено и не менялось:**
+- MCP 2026-07-28 — последняя ревизия. Дата 2026-11-24 в индексе — `lastModified` страницы 2026-07-28, не новая ревизия.
+- A2A v1.0 (spec 1.0.0).
+- OWASP LLM Top 10 2026 (опубликован 03.08.2026) и Agentic Applications 2026 — модуль 47 верен.
+- Core Web Vitals: LCP 2500 мс, INP 200 мс, CLS 0.1.
+- Python 3.15: lazy imports, frozendict, UTF-8 по умолчанию, PEP 803 — подтверждено в what's new.
+
+**Исправлено (фактические ошибки, не версии):**
+- pg-boss 12: `archiveCompletedAfterSeconds`, `deleteAfterDays`, `tx`, `teamSize`, `teamRefill` не существуют. Retention и retry — в `createQueue` (`deleteAfterSeconds`, `retryLimit`, `retryBackoff`, `expireInSeconds`), воркер — `batchSize`/`localConcurrency`/`transactional`, SQL-колонки `retry_count`/`created_on`/`completed_on`, `rows[0].id`.
+- `bullmq-otel` экспортирует `BullMQOtel` (telemetry-опция Queue/Worker), а не `BullMQInstrumentation` для NodeSDK.
+- got 16: `beforeRetry(error, retryCount)`; `retryAfter` уже в миллисекундах — убрано повторное `* 1000`.
+- p-retry 9: `shouldRetry({error, attemptNumber, retriesLeft})`.
+- jitter приведён к двустороннему ±30% в примере, выводе и глоссарии.
+- 413 убран из retryable; `extendLock(token, duration)`; схема обновления без `.partial()`.
+- Антипаттерны §12 модуля 18 вынесены из-под заголовка кейса — иначе оглавление относило их к §11.
+- Python 3.15 несовместим с Unsloth (`<3.15`) и vLLM (`<3.15`): модуль 13 остаётся на 3.12–3.14, модуль 04 получил оговорку про ML-контур.
+- OpenAPI 3.2.1 — модуль 51 переведён с 3.1 с оговоркой про инструменты.
+
+**Осталось непроверенным (риски):**
+- Мажоры puppeteer 26, vite-plugin-pwa 2, bundlemon 3, quick-lru 8, p-retry 9, @hyzyla/pdfium 3 внесены номерами; миграция конфигов и API в примерах не проверялась.
+- Модули 56–58 (нормы НК РФ) в декабрьскую сверку не входили.
+- LM Studio 0.4.31 взят из changelog вендора; сайт в момент сверки не открывался, независимо подтвердить не удалось.
+- Транзакционная постановка pg-boss показана контрактом (`new PgBoss({ db })`), конкретный адаптер БД не выбран — исполняемого сниппета нет.
