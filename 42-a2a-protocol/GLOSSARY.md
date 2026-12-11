@@ -93,7 +93,7 @@ Credential с ограниченными правами и коротким TTL,
 Единица работы между агентами: taskId, sessionId, agentId, input, status, output, metadata. Контракт между отправителем и исполнителем.
 
 **Task Lifecycle**  
-Конечный автомат статусов: submitted → working → completed/failed/canceled. Переходы должны быть защищены от невалидных (completed → working).
+Конечный автомат статусов: submitted → working → (input-required/auth-required — прерываемые для многоходовых диалогов) → completed/failed/canceled/rejected. Переходы должны быть защищены от невалидных (completed → working).
 
 **Task Store**  
 Durable хранилище задач: create, updateStatus, get, listBySession, markCanceled. Необходимое условие для восстановления после рестарта.

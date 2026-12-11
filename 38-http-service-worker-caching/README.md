@@ -21,12 +21,12 @@
 
 ## Актуальные версии
 
-> Октябрь 2026
+> Декабрь 2026
 
 | Инструмент / API | Версия | Статус |
 | :-- | :-- | :-- |
 | Workbox | **7.4.1** | Текущий |
-| vite-plugin-pwa | **1.3.0** | Vite интеграция Workbox |
+| vite-plugin-pwa | **2.0.0** | Vite интеграция Workbox |
 | `stale-while-revalidate` | RFC 5861 | Полная поддержка браузеров + CDN |
 | `stale-if-error` | RFC 5861 | CDN (Cloudflare, Fastly, Nginx) |
 | `CDN-Cache-Control` | Cloudflare | Edge-specific директивы |
@@ -705,7 +705,7 @@ if (request.method !== 'GET') return  // Не перехватывать mutatio
 > «Добавь Service Worker»
 
 **Хорошая формулировка:**
-> «Добавить PWA с Workbox 7 через vite-plugin-pwa@1.3.0:
+> «Добавить PWA с Workbox 7 через vite-plugin-pwa@2.0.0:
 > 1. В `vite.config.ts`: VitePWA({ registerType: 'autoUpdate', workbox: { globPatterns: ['**/*.{js,css,html,ico,avif,webp,woff2}'] } }).
 > 2. Стратегии в workbox.runtimeCaching: HTML навигация → NetworkFirst (maxEntries: 30, maxAgeSeconds: 604800); изображения → CacheFirst (maxEntries: 100, 30 дней); `/api/public/*` → StaleWhileRevalidate (maxEntries: 50, 1 час).
 > 3. Все POST/PUT/DELETE → NetworkOnly (без кеша).

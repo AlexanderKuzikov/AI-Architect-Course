@@ -25,11 +25,11 @@
 
 | Инструмент | Версия | Дата проверки |
 |:--|:--|:--|
-| Node.js Active LTS | 24.x | октябрь 2026 |
-| @hyzyla/pdfium | 2.1.13 | октябрь 2026 |
-| @embedpdf/pdfium | 2.15.1 | октябрь 2026 |
-| sharp | 0.35.x | октябрь 2026 |
-| TypeScript | 5.x | октябрь 2026 |
+| Node.js Active LTS | 26.x | декабрь 2026 |
+| @hyzyla/pdfium | 3.0.1 | декабрь 2026 |
+| @embedpdf/pdfium | 2.15.1 | декабрь 2026 |
+| sharp | 0.35.6 | декабрь 2026 |
+| TypeScript | 7.0.2 | декабрь 2026 |
 
 ---
 
@@ -989,7 +989,7 @@ sharp(opts.data, {
 ~500 PDF/день: судебные решения, договоры, сканы 1С. Chrome-grade
 качество рендеринга для VLM pipeline.
 
-**Стек:** Node.js 24, @hyzyla/pdfium 2.1, Sharp 0.35, Docker,
+**Стек:** Node.js 26, @hyzyla/pdfium 3.0.1, Sharp 0.35.6, Docker,
 локальная VLM (LM Studio).
 
 **Гипотеза:** PDFium будет стабильнее и быстрее PDF.js на
@@ -1036,7 +1036,7 @@ PDF.js + canvas требовал `apt-get install libcairo2-dev` —
 **Архитектурное решение:**
 
 ```
-Docker образ: node:24-alpine + @hyzyla/pdfium (82 MB)
+Docker образ: node:26-alpine + @hyzyla/pdfium (82 MB)
 Worker pool: 2 воркера на core (4 workers для Ryzen 5)
 Render pipeline:
   PDF → PDFium render (200dpi) → Sharp resize (1536px) → VLM
@@ -1118,7 +1118,7 @@ worker.postMessage({ type: 'render', data: bitmap }, [bitmap.buffer]);
 > «Сделай рендеринг PDF через PDFium»
 
 Хорошая формулировка:
-> «Реализуй TypeScript класс `PdfRenderService` с методами: `init(): Promise<void>` (инициализация singleton PDFiumLibrary из @hyzyla/pdfium 2.1.13 + Worker pool из 2 воркеров), `renderPage(pdfBuffer: Buffer, pageIndex: number, opts: {dpi: number, format: 'webp'|'png', maxDimPx: number}): Promise<Buffer>` (рендер через Worker, zero-copy transfer), `destroy(): Promise<void>`. Рендер-функция: Sharp 0.35.x, raw RGBA 4 channels, resize fit:inside withoutEnlargement. При ошибке Worker — логировать и перезапускать воркер. Экспортировать singleton экземпляр.»
+> «Реализуй TypeScript класс `PdfRenderService` с методами: `init(): Promise<void>` (инициализация singleton PDFiumLibrary из @hyzyla/pdfium 3.0.1 + Worker pool из 2 воркеров), `renderPage(pdfBuffer: Buffer, pageIndex: number, opts: {dpi: number, format: 'webp'|'png', maxDimPx: number}): Promise<Buffer>` (рендер через Worker, zero-copy transfer), `destroy(): Promise<void>`. Рендер-функция: Sharp 0.35.6, raw RGBA 4 channels, resize fit:inside withoutEnlargement. При ошибке Worker — логировать и перезапускать воркер. Экспортировать singleton экземпляр.»
 
 Формула: версии + Worker + zero-copy + error recovery + singleton.
 

@@ -63,7 +63,7 @@ Web API для отмены асинхронных операций. `AbortContr
 ## G
 
 **got**  
-Node.js HTTP клиент. Версия 16.0.0 актуальна на октябрь 2026. ESM-only, требует Node.js 22+; в 16.x `retry.enforceRetryRules` по умолчанию `true`, поэтому `calculateDelay` вызывается только когда retry разрешён правилами. Особенности: встроенный retry с `calculateDelay`, hooks (beforeRequest, afterResponse, beforeRetry, beforeError), TypeScript нативно. Не работает в браузере. Singleton через `got.extend()`.
+Node.js HTTP клиент. Версия 16.3.1 актуальна на декабрь 2026. ESM-only, требует Node.js 22+; в 16.x `retry.enforceRetryRules` по умолчанию `true`, поэтому `calculateDelay` вызывается только когда retry разрешён правилами. Особенности: встроенный retry с `calculateDelay`, hooks (beforeRequest, afterResponse, beforeRetry, beforeError), TypeScript нативно. Не работает в браузере. Singleton через `got.extend()`.
 
 ---
 
@@ -80,7 +80,7 @@ Node.js HTTP клиент. Версия 16.0.0 актуальна на октя�
 ## J
 
 **jitter**  
-Случайная добавка к времени backoff. `delay = base + random() * 0.3 * base`. Цель: desynchronize retry попытки разных инстанций сервиса. Без jitter при одновременном сбое N инстанций все retry происходят в одно время → thundering herd. p-retry: `randomize: true`.
+Случайная добавка к времени backoff. `delay = base + (Math.random() * 2 - 1) * 0.3 * base` (±30%). Цель: desynchronize retry попытки разных инстанций сервиса. Без jitter при одновременном сбое N инстанций все retry происходят в одно время → thundering herd. p-retry: `randomize: true`.
 
 ---
 
@@ -90,7 +90,7 @@ Node.js HTTP клиент. Версия 16.0.0 актуальна на октя�
 HTTP механизм: соединение остаётся открытым после запроса для последующих запросов к тому же origin. undici Pool: `keepAliveTimeout` — время ожидания следующего запроса. Основа connection pooling эффективности.
 
 **ky**  
-HTTP клиент на основе fetch. Версия 2.x актуальна на октябрь 2026. ESM-only. Работает в браузере и Node.js. Меньше возможностей чем got (нет retry callbacks уровня got), но универсален. Использовать для isomorphic кода.
+HTTP клиент на основе fetch. Версия 2.x актуальна на декабрь 2026. ESM-only. Работает в браузере и Node.js. Меньше возможностей чем got (нет retry callbacks уровня got), но универсален. Использовать для isomorphic кода.
 
 ---
 
@@ -107,14 +107,14 @@ undici класс для mock HTTP в тестах. `mockAgent.disableNetConnect
 Состояние circuit breaker: все запросы немедленно отклоняются без обращения к downstream. Вызывается fallback. Длится `resetTimeout` мс, затем переход в HALF-OPEN.
 
 **opossum**  
-Node.js библиотека circuit breaker. Версия 10.x актуальна на октябрь 2026. API: `new CircuitBreaker(fn, options)`, `.fire(...args)`, `.fallback(fn)`, события: `open`, `halfOpen`, `close`, `success`, `failure`. Prometheus/OTel интеграция из коробки.
+Node.js библиотека circuit breaker. Версия 10.x актуальна на декабрь 2026. API: `new CircuitBreaker(fn, options)`, `.fire(...args)`, `.fallback(fn)`, события: `open`, `halfOpen`, `close`, `success`, `failure`. Prometheus подключается отдельным пакетом `opossum-prometheus`; OTel-интеграции в README opossum нет.
 
 ---
 
 ## P
 
 **p-retry**  
-npm утилита для retry с backoff. Версия 8.x актуальна на октябрь 2026. ESM-only. Параметры: `retries`, `minTimeout`, `maxTimeout`, `factor`, `randomize`, `signal`. `AbortError` прекращает retry немедленно. `onFailedAttempt` — callback для логирования.
+npm утилита для retry с backoff. Версия 9.x актуальна на декабрь 2026 (мажор 9 вышел 02.11.2026). ESM-only. Параметры: `retries`, `minTimeout`, `maxTimeout`, `factor`, `randomize`, `signal`. `AbortError` прекращает retry немедленно. `onFailedAttempt` — callback для логирования.
 
 **pipelining**  
 HTTP/1.1 feature: отправлять несколько запросов без ожидания ответа. undici Pool: `pipelining: 1` = keep-alive без pipelining (максимальная совместимость). `pipelining: 0` = новое соединение на каждый запрос. Большинство AI API не поддерживают pipelining.
@@ -127,7 +127,7 @@ undici класс для connection pooling к одному origin. `new Pool(or
 ## R
 
 **RAT (Remote Access Trojan)**  
-Вредоносный инструмент удалённого доступа. В контексте модуля: тип малварь встроенной в `axios@1.14.1` и `axios@0.30.4` через скомпрометированный npm аккаунт (31.03.2026). Устанавливался через postinstall скрипт транзитивной зависимости `plain-crypto-js`.
+Вредоносная программа удалённого доступа. В контексте модуля: малварь, встроенная в `axios@1.14.1` и `axios@0.30.4` через скомпрометированный npm-аккаунт (31.03.2026). Устанавливалась через postinstall-скрипт транзитивной зависимости `plain-crypto-js`.
 
 **response timeout**  
 Таймаут от отправки запроса до получения первого байта тела ответа. В got: `timeout.response`. Для AI inference — самый критичный таймаут: модель может начать отвечать через 30–60s. Не путать с общим временем получения ответа.
@@ -169,7 +169,7 @@ HTTP механизм для однонаправленного стриминг
 ## U
 
 **undici**  
-Node.js HTTP/1.1 клиент. Версия 8.11.2 актуальна на октябрь 2026. Bundled в Node.js 18+. Реализует глобальный `fetch()` в Node.js. Классы: `request` (single request), `Pool` (connection pooling), `Agent` (global dispatcher), `MockAgent` (тесты). Нулевые внешние зависимости.
+Node.js HTTP/1.1 клиент. Версия 8.14.1 актуальна на декабрь 2026. Bundled в Node.js 18+: встроенная версия зависит от линии Node (7.30.4 в 24.x, 8.14.1 в 26.x). Реализует глобальный `fetch()` в Node.js. Классы: `request` (single request), `Pool` (connection pooling), `Agent` (global dispatcher), `MockAgent` (тесты). Нулевые внешние зависимости.
 
 ---
 
@@ -210,7 +210,7 @@ Node.js HTTP/1.1 клиент. Версия 8.11.2 актуальна на ок�
 ## П
 
 **Пин версии**  
-Точная фиксация версии зависимости в package.json без `^` или `~`. `"axios": "1.20.0"` вместо `"axios": "^1.20.0"`. Защита от автоматической установки скомпрометированных версий при `npm install` или `npm update`.
+Точная фиксация версии зависимости в package.json без `^` или `~`. `"axios": "1.22.0"` вместо `"axios": "^1.22.0"`. Защита от автоматической установки скомпрометированных версий при `npm install` или `npm update`.
 
 **Пул соединений** → см. *connection pooling*
 

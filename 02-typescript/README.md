@@ -21,7 +21,7 @@
 
 ---
 
-## Актуальные версии (октябрь 2026)
+## Актуальные версии (декабрь 2026)
 
 | Версия | Дата | Ключевые изменения |
 |--------|------|-------------------|
@@ -943,7 +943,7 @@ const config = { port: 3000, host: 'localhost' } satisfies AppConfig;
 > Возвращает `Promise<ProcessResult<T>>` где ProcessResult содержит
 > поле result типа T и поле errors типа ValidationError[].
 > strict: true, noUncheckedIndexedAccess: true.
-> Не использовать any. satisfies для конфигов. TypeScript 5.9.»
+> Не использовать any. satisfies для конфигов. TypeScript 7.0.2.»
 
 ---
 

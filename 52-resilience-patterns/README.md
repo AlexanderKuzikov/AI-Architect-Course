@@ -24,15 +24,15 @@
 
 ## Актуальные версии
 
-> Проверено: сентябрь 2026
+> Проверено: декабрь 2026
 
 | Инструмент / Стандарт | Версия | Назначение |
 |:--|:--|:--|
-| Node.js | 24.x LTS / 26.x Current | встроенные: `AbortSignal.timeout()`, `fetch` |
+| Node.js | 26.x Active LTS / 24.x Maintenance | встроенные: `AbortSignal.timeout()`, `fetch` |
 | Go | 1.27 | `context.WithTimeout`, `net/http` timeouts |
 | opossum | 10.x | circuit breaker (Node.js) |
 | Redis | 8.x | общий rate-limit/идемпотентность-кэш |
-| PostgreSQL | 18.x | очередь на `pg-boss` (модуль 18) |
+| PostgreSQL | 19.x | очередь на `pg-boss` (модуль 18) |
 
 ---
 

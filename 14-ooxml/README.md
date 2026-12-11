@@ -25,11 +25,11 @@
 
 | Инструмент | Версия | Дата проверки |
 |:--|:--|:--|
-| Node.js Active LTS | 24.x | октябрь 2026 |
-| docx (npm) | 9.8.1 | октябрь 2026 |
-| docxtemplater | 3.71.0 | октябрь 2026 |
-| PizZip | 3.3.0 | октябрь 2026 |
-| python-docx | 1.2.0 | октябрь 2026 |
+| Node.js Active LTS | 26.x | декабрь 2026 |
+| docx (npm) | 9.16.2 | декабрь 2026 |
+| docxtemplater | 3.71.3 | декабрь 2026 |
+| PizZip | 3.3.0 | декабрь 2026 |
+| python-docx | 1.2.0 | декабрь 2026 |
 | ECMA-376 (OOXML стандарт) | 5th Edition | актуален |
 
 ---
@@ -575,7 +575,7 @@ function generateContract(
 
 ### Когда docx вместо raw XML
 
-`docx` (npm 9.8.1) — декларативный TypeScript API для создания документов с нуля. Не требует шаблона. Подходит когда структура документа полностью определяется кодом.
+`docx` (npm 9.16.2) — декларативный TypeScript API для создания документов с нуля. Не требует шаблона. Подходит когда структура документа полностью определяется кодом.
 
 ```typescript
 import {
@@ -851,7 +851,7 @@ const safeFeatures = [
 шапкой, подписями и QR-кодом. Дизайн контролируется юристами — меняется
 раз в квартал.
 
-**Стек:** Node.js 24, docxtemplater 3.71, PizZip 3.x, Sharp 0.35, актуальная локальная LLM
+**Стек:** Node.js 26, docxtemplater 3.71.3, PizZip 3.3.0, Sharp 0.35.6, актуальная локальная LLM
 через Ollama (для AI-генерации описания работ).
 
 **Гипотеза:** docxtemplater — правильный выбор: шаблон в Word, данные из
@@ -1046,7 +1046,7 @@ validation в LibreOffice.
 > «Сделай генерацию договора из шаблона»
 
 Хорошая формулировка:
-> «Реализуй TypeScript функцию `generateContract(templatePath: string, data: ContractData): Buffer` используя docxtemplater 3.71.x и PizZip 3.x. Тип ContractData: `{ contractNumber: string, date: string, clientName: string, inn: string, items: {name: string, qty: number, price: number}[], total: number }`. Параметры Docxtemplater: paragraphLoop: true, linebreaks: true. Обработать ошибку рендеринга (незакрытые теги, отсутствующие плейсхолдеры) — выбросить Error с именем проблемного тега из e.properties.errors. Вернуть Buffer для записи в файл или отправки как HTTP response.»
+> «Реализуй TypeScript функцию `generateContract(templatePath: string, data: ContractData): Buffer` используя docxtemplater 3.71.3 и PizZip 3.3.0. Тип ContractData: `{ contractNumber: string, date: string, clientName: string, inn: string, items: {name: string, qty: number, price: number}[], total: number }`. Параметры Docxtemplater: paragraphLoop: true, linebreaks: true. Обработать ошибку рендеринга (незакрытые теги, отсутствующие плейсхолдеры) — выбросить Error с именем проблемного тега из e.properties.errors. Вернуть Buffer для записи в файл или отправки как HTTP response.»
 
 Формула: версии + тип входных данных + обработка ошибок docxtemplater + формат вывода.
 

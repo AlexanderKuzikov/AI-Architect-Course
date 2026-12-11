@@ -20,15 +20,15 @@
 
 ## Актуальные версии
 
-> Октябрь 2026
+> Декабрь 2026
 
 | Инструмент | Версия | Назначение |
 | :-- | :-- | :-- |
-| Astro | **7.3** (stable) | Island architecture SSG/SSR |
-| Eleventy | **3.1.6** (stable) | Zero-JS SSG, максимальная гибкость |
-| Next.js | **16.3** | SSG + ISR + hybrid rendering |
-| Vite | **8.3** | Build tooling под Astro |
-| sharp | **0.35+** | Image optimization в build pipeline |
+| Astro | **7.5.1** (stable) | Island architecture SSG/SSR |
+| Eleventy | **3.1.8** (stable) | Zero-JS SSG, максимальная гибкость |
+| Next.js | **16.5.1** | SSG + ISR + hybrid rendering |
+| Vite | **8.4.2** | Build tooling под Astro |
+| sharp | **0.35.6** | Image optimization в build pipeline |
 
 > Astro 6.x добавил Fonts API, auto CSP и Live Content Collections. Astro 7.x: Vite 8, новый Rust-компилятор, Advanced Routing.
 
@@ -447,11 +447,11 @@ Feed-генерация в build — часть SSG-пайплайна: не з�
 
 ---
 
-## 6. Реальный кейс: SSG без фреймворка — 52 модуля в один HTML
+## 6. Реальный кейс: SSG без фреймворка — 58 модулей в один HTML
 
 ### Контекст
 
-AI-Architect-Course: 52 модуля в Markdown (мультиязычные примеры кода), глоссарий, служебные страницы. Задача — читаемый единый документ: навигация по трекам, полнотекстовый поиск, темы, работа офлайн.
+AI-Architect-Course: 58 модулей в Markdown (мультиязычные примеры кода), глоссарий, служебные страницы. Задача — читаемый единый документ: навигация по трекам, полнотекстовый поиск, темы, работа офлайн.
 
 ### Гипотеза
 
@@ -459,16 +459,16 @@ AI-Architect-Course: 52 модуля в Markdown (мультиязычные п�
 
 ### Что получилось
 
-`build-html.mjs`: 52 модуля → секции одного HTML (course.html, ~6 MB), sidebar с треками (Languages → Resilience), клиентский поиск по модулям, глоссарий со ссылками между модулями (`glossary-links.mjs`), темы оформления.
+`build-html.mjs`: 58 модулей → секции одного HTML (course.html, ~6.7 MB), sidebar с треками (Languages → Resilience), клиентский поиск по модулям, глоссарий со ссылками между модулями (`glossary-links.mjs`), темы оформления.
 
 ```text
-52 × README.md + GLOSSARY.md
+58 × README.md + GLOSSARY.md
    → markdown-it (build time)
    → один course.html (все модули + глоссарий + карта курса)
    → 0 KB серверного JS, поиск на клиенте
 ```
 
-- Build ~2 секунды на 52 модуля — «масштаб» из §4 решается тривиально;
+- Build ~2 секунды на 58 модулей — «масштаб» из §4 решается тривиально;
 - Кросс-ссылки между модулями проверяются скриптом (битая ссылка = fail, модуль 25);
 - Единственный файл — удобно читать офлайн, один артефакт для деплоя.
 
@@ -550,14 +550,14 @@ export default async function Page() {
 > «Сделай блог на Astro»
 
 **Хорошая формулировка:**
-> «Создай Astro 7.3 блог. Content Collection `blog` с schema: title (string), publishDate (date), tags (string[]), draft (boolean, default: false).
+> «Создай Astro 7.5.1 блог. Content Collection `blog` с schema: title (string), publishDate (date), tags (string[]), draft (boolean, default: false).
 > Страница `/blog/[slug].astro` через `getStaticPaths` + `getCollection('blog', p => !p.data.draft)`.
 > Island `SearchWidget` с `client:idle`, компонент Preact.
 > Комментарии `client:visible`.
 > Sitemap через `@astrojs/sitemap`, `trailingSlash: 'never'`, canonical URL в head.
 > JSON-LD Article schema для каждого поста.»
 
-Формула: Astro 7.3 + Content Collections (schema) + getStaticPaths + директивы гидрации (idle/visible) + sitemap/canonical + JSON-LD.
+Формула: Astro 7.5.1 + Content Collections (schema) + getStaticPaths + директивы гидрации (idle/visible) + sitemap/canonical + JSON-LD.
 
 ---
 

@@ -21,17 +21,17 @@
 
 ## Актуальные версии
 
-> Проверено: сентябрь 2026
+> Проверено: декабрь 2026
 
 | Инструмент | Версия | Назначение |
 | :-- | :-- | :-- |
 | Lighthouse CI (`@lhci/cli`) | **0.15.1** | Lighthouse в CI |
 | `treosh/lighthouse-ci-action` | **v12** | GitHub Actions обёртка |
-| BundleMon | **2.x** | Bundle size мониторинг + PR comments |
-| `size-limit` | **14.1.0** | Bundle size limits (npm) |
+| BundleMon | **3.2.0** | Bundle size мониторинг + PR comments |
+| `size-limit` | **14.3.0** | Bundle size limits (npm) |
 | `rollup-plugin-visualizer` | **7.x** | Bundle composition анализ |
 | `vite-bundle-visualizer` | **1.2.1** | Vite-специфичный анализ |
-| `@next/bundle-analyzer` | **16.3.8** | Next.js bundle анализ |
+| `@next/bundle-analyzer` | **16.5.1** | Next.js bundle анализ |
 
 ---
 
@@ -134,7 +134,7 @@ jobs:
 
       - uses: actions/setup-node@v6
         with:
-          node-version: 24
+          node-version: 26
           cache: npm
 
       - run: npm ci
@@ -268,7 +268,7 @@ jobs:
 
       - uses: actions/setup-node@v6
         with:
-          node-version: 24
+          node-version: 26
           cache: npm
 
       - run: npm ci
@@ -587,7 +587,7 @@ const HeavyChart = React.lazy(() => import('./HeavyChart'))
 **Хорошая формулировка:**
 > «Добавить BundleMon в GitHub Actions:
 > 1. Создать `bundlemon.config.json` в корне: baseDir `./dist`, files: `assets/index-*.js` maxSize 300kb, `assets/vendor-*.js` maxSize 200kb, `assets/*.css` maxSize 50kb. reportOutput: github с checkRun + prComment.
-> 2. Создать `.github/workflows/bundle-size.yml`: trigger on pull_request, steps: checkout, setup-node@v6 с node 24, npm ci, npm run build, LironEr/bundlemon-action@v2.
+> 2. Создать `.github/workflows/bundle-size.yml`: trigger on pull_request, steps: checkout, setup-node@v6 с node 26, npm ci, npm run build, LironEr/bundlemon-action@v2.
 > 3. Добавить в workflow env: BUNDLEMON_PROJECT_ID и BUNDLEMON_PROJECT_APIKEY из secrets.
 > 4. В `bundlemon.config.json`: добавить maxPercentIncrease: 5 для JS файлов.
 > Не запускать при push в main — только PR.»

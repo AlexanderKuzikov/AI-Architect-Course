@@ -23,13 +23,13 @@
 
 ## Актуальные версии
 
-> Проверено: октябрь 2026
+> Проверено: декабрь 2026
 
 | Инструмент | Версия | Назначение |
 |:--|:--|:--|
-| PostgreSQL | 18.x | expand-contract, `CREATE INDEX CONCURRENTLY`, lock_timeout |
+| PostgreSQL | 19.x | expand-contract, `CREATE INDEX CONCURRENTLY`, lock_timeout |
 | pgroll | 0.16.3 | версионирование схемы: две версии одновременно, мгновенный откат |
-| Node.js | 24.x LTS | примеры порядка миграции и релиза |
+| Node.js | 26.x Active LTS | примеры порядка миграции и релиза |
 | TypeScript | 7.0.2 | пример обратной совместимости типов на границе |
 | Flyway / golang-migrate | mature | последовательные миграции, где expand-contract не нужен |
 | Docker Compose | 5.x | blue-green на одном хосте (модуль 24) |
@@ -552,7 +552,7 @@ export async function createCase(input: CaseInput): Promise<CaseRef> {
 Разбор: не сказано, что старый код не должен сломаться, не задан порядок шагов, не сказано, что таблицу читает внешний потребитель. AI выдаст `ADD COLUMN ... NOT NULL` плюс правку кода в том же коммите — классическая авария, которую не ловит ни typecheck, ни тесты на dev.
 
 Хорошая формулировка:
-> «В таблице `contracts` (PostgreSQL 18) добавить nullable-колонку `region text`. Требования:
+> «В таблице `contracts` (PostgreSQL 19) добавить nullable-колонку `region text`. Требования:
 > 1. Миграция отдельным шагом от деплоя кода; коммит применённой миграции обязателен.
 > 2. `SET lock_timeout = '3s'` и `statement_timeout = '60s'` в начале каждой миграции.
 > 3. Новый код читает `row.region ?? DEFAULT_REGION`, старый код колонку не видит и не ломается.

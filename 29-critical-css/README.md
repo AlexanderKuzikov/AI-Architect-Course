@@ -21,12 +21,12 @@
 
 ## Актуальные версии
 
-> Октябрь 2026
+> Декабрь 2026
 
 | Инструмент | Версия | Назначение |
 | :-- | :-- | :-- |
-| Beasties | **0.5.x** | Автоматическая экстракция critical CSS (наследник Critters) |
-| Critical | **9.x** | Puppeteer-based экстракция |
+| Beasties | **0.5.7** | Автоматическая экстракция critical CSS (наследник Critters) |
+| Critical | **9.1.0** | Puppeteer-based экстракция |
 | csso | **5.x** | CSS минификация |
 | PostCSS | **8.x** | CSS processing pipeline |
 
@@ -574,13 +574,13 @@ Beasties по умолчанию использует один viewport. Hero н
 > «Добавь critical CSS»
 
 **Хорошая формулировка:**
-> «Добавь Beasties 0.5.x в postbuild script для SSG output в `./dist`.
+> «Добавь Beasties 0.5.7 в postbuild script для SSG output в `./dist`.
 > Конфиг: `preload: 'media'`, `compress: true`, `noscriptFallback: true`, `pruneSource: false`.
 > Обработать все `.html` файлы в dist через `glob('dist/**/*.html')` параллельно через `Promise.all`.
 > Добавить как npm postbuild script: `"postbuild": "tsx scripts/inline-critical.ts"`.
 > Логировать количество обработанных файлов и время выполнения.»
 
-Формула: Beasties 0.5.x в postbuild + конфиг (preload/compress/noscript/pruneSource) + glob по dist + postbuild script.
+Формула: Beasties 0.5.7 в postbuild + конфиг (preload/compress/noscript/pruneSource) + glob по dist + postbuild script.
 
 ---
 

@@ -19,12 +19,12 @@
 
 ## Актуальные версии
 
-> Проверено: сентябрь 2026
+> Проверено: декабрь 2026
 
 | Инструмент | Версия | Назначение |
 |:--|:--|:--|
 | Спецификация MCP | `2026-07-28` | текущая ревизия протокола |
-| `@modelcontextprotocol/sdk` | 1.31.x | основной SDK для MCP clients/servers |
+| `@modelcontextprotocol/sdk` | 1.32.2 | основной SDK для MCP clients/servers |
 | MCP Python SDK | v2 | серверная реализация, `MCPServer` вместо FastMCP |
 | MCP Registry | v0.1 (API freeze) | discovery MCP servers |
 | Playwright MCP | active | browser automation как MCP server |
@@ -441,7 +441,7 @@ Policy:
 
 Плохая формулировка: > «Сделай MCP server для документов»
 
-Хорошая формулировка: > «Реализуй MCP server на TypeScript/Node.js 24. Tools: `searchDocuments(query: string, limit: number)`, `getDocument(id: string)`, `getDocumentMetadata(id: string)`. Все инструменты возвращают нормализованный JSON с `documentId`, `title`, `updatedAt`, `snippet`, `confidence`. `getDocument` ограничивает raw text до 12K chars и добавляет `truncated: boolean`. Добавь validation через Zod, structured logs, timeout 10s и unit-тесты на truncation.»
+Хорошая формулировка: > «Реализуй MCP server на TypeScript/Node.js 26. Tools: `searchDocuments(query: string, limit: number)`, `getDocument(id: string)`, `getDocumentMetadata(id: string)`. Все инструменты возвращают нормализованный JSON с `documentId`, `title`, `updatedAt`, `snippet`, `confidence`. `getDocument` ограничивает raw text до 12K chars и добавляет `truncated: boolean`. Добавь validation через Zod, structured logs, timeout 10s и unit-тесты на truncation.»
 
 Формула: конкретные tools + контракт результата + ограничения + библиотеки + версия платформы.
 
@@ -449,7 +449,7 @@ Policy:
 
 **Задача 1 — MCP Tool Server для документов**
 
-> Реализуй MCP server на TypeScript/Node.js 24. Tools: `searchDocuments(query: string, limit: number)`, `getDocument(id: string)`, `getDocumentMetadata(id: string)`. Все инструменты возвращают нормализованный JSON с `documentId`, `title`, `updatedAt`, `snippet`, `confidence`. `getDocument` ограничивает raw text до 12K chars и добавляет `truncated: boolean`. Добавь validation через Zod, structured logs, timeout 10s и unit-тесты на truncation.
+> Реализуй MCP server на TypeScript/Node.js 26. Tools: `searchDocuments(query: string, limit: number)`, `getDocument(id: string)`, `getDocumentMetadata(id: string)`. Все инструменты возвращают нормализованный JSON с `documentId`, `title`, `updatedAt`, `snippet`, `confidence`. `getDocument` ограничивает raw text до 12K chars и добавляет `truncated: boolean`. Добавь validation через Zod, structured logs, timeout 10s и unit-тесты на truncation.
 
 ---
 

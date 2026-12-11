@@ -1687,7 +1687,7 @@ HTTP заголовок: указывает по каким заголовкам
 Модуль CLOUD_VLM_MODEL/CURRENT_VLM_MODEL, преобразующий image/video в visual tokens. Архитектура и patch size зависят от модели; в production их нужно проверять по выбранной VLM.
 
 **Vitest** ([Модуль 21](./21-testing/README.md))
-Test runner от команды Vite. Версия 5.0.3 (актуальна на октябрь 2026). Нативный ESM, Worker Threads изоляция, совместимый с Jest API. Требует Node.js ≥ 22.12 и Vite ≥ 6.4. Параллельный запуск файлов выявляет temporal coupling, скрытый в однопоточном Jest.
+Test runner от команды Vite. Версия 5.1.2 (актуальна на декабрь 2026). Нативный ESM, Worker Threads изоляция, совместимый с Jest API. Требует Node.js ≥ 22.12 и Vite ≥ 6.4. Параллельный запуск файлов выявляет temporal coupling, скрытый в однопоточном Jest.
 
 **vLLM** ([Модуль 08](./08-local-inference/README.md))
 Production inference сервер с PagedAttention — эффективное управление KV-cache памятью. Оптимален для multi-user, высоконагруженных сценариев. Требует NVIDIA GPU с CUDA. В отличие от llama.cpp: нет GGUF поддержки (только HuggingFace форматы), нет CPU fallback, требует значительно больше VRAM для serving.

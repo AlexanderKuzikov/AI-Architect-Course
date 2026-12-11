@@ -24,12 +24,12 @@
 
 | Инструмент | Версия | Дата проверки |
 |:--|:--|:--|
-| Node.js Active LTS | 24.x | октябрь 2026 |
-| pdfjs-dist (Mozilla PDF.js) | 6.3.289 | октябрь 2026 |
-| MuPDF JS | 1.28.1 | октябрь 2026 |
-| @hyzyla/pdfium | 2.1.13 | октябрь 2026 |
-| @embedpdf/pdfium | 2.15.1 | октябрь 2026 |
-| pdf-parse | 2.4.5 | октябрь 2026 |
+| Node.js Active LTS | 26.x | декабрь 2026 |
+| pdfjs-dist (Mozilla PDF.js) | 6.5.438 | декабрь 2026 |
+| MuPDF JS | 1.28.6 | декабрь 2026 |
+| @hyzyla/pdfium | 3.0.1 | декабрь 2026 |
+| @embedpdf/pdfium | 2.15.1 | декабрь 2026 |
+| pdf-parse | 2.4.5 | декабрь 2026 |
 
 ---
 
@@ -804,7 +804,7 @@ async function extractFormFields(
 решений в формате PDF. Источники: ГАС «Правосудие», kad.arbitr.ru,
 1С-документы. Каждый источник — свой класс PDF.
 
-**Стек:** Node.js 24, pdfjs-dist 6.3, Sharp 0.35, LM Studio + CURRENT_LOCAL_MODEL.
+**Стек:** Node.js 26, pdfjs-dist 6.5, Sharp 0.35.6, LM Studio + CURRENT_LOCAL_MODEL.
 
 **Гипотеза:** text extraction + LLM будет достаточно для >90%
 документов. Только image-only PDF потребуют render → OCR.
@@ -923,7 +923,7 @@ const PDF_ROUTES: Record<string, PdfRoute> = {
 > «Извлеки текст из PDF»
 
 Хорошая формулировка:
-> «Реализуй TypeScript функцию `processPdf(buffer: ArrayBuffer): Promise<PdfResult>`. Тип `PdfResult`: `{ class: 'native-text'|'image-only'|'hybrid', pages: PageResult[], creatorApp: string }`, где `PageResult`: `{ pageNum: number, text: string, hasText: boolean }`. Использовать pdfjs-dist 6.3.x с `useWorkerFetch: false`. Классификацию определять по среднему числу символов на страницу (< 10 символов = image-only). Для `image-only` и `hybrid` — возвращать `hasText: false` и пустой text. Обработать PasswordException: выбросить Error с message "PDF_ENCRYPTED".»
+> «Реализуй TypeScript функцию `processPdf(buffer: ArrayBuffer): Promise<PdfResult>`. Тип `PdfResult`: `{ class: 'native-text'|'image-only'|'hybrid', pages: PageResult[], creatorApp: string }`, где `PageResult`: `{ pageNum: number, text: string, hasText: boolean }`. Использовать pdfjs-dist 6.5.x с `useWorkerFetch: false`. Классификацию определять по среднему числу символов на страницу (< 10 символов = image-only). Для `image-only` и `hybrid` — возвращать `hasText: false` и пустой text. Обработать PasswordException: выбросить Error с message "PDF_ENCRYPTED".»
 
 Формула: тип возврата + логика классификации + граничные случаи (пароль) + версия библиотеки.
 

@@ -21,7 +21,7 @@
 
 ## Актуальные версии
 
-> Октябрь 2026
+> Декабрь 2026
 
 | API / инструмент | Статус | Поддержка |
 | :-- | :-- | :-- |
@@ -31,7 +31,7 @@
 | Atomics | **ES2017** | Все major browsers |
 | `scheduler.postTask()` | **Baseline 2024** | Chrome 94+, FF 101+, Safari 15.4+ |
 | `scheduler.yield()` | **Chromium + FF, не Baseline** | Chrome/Edge 129+, FF 142+, Safari нет |
-| Comlink | **4.4.x** | Web Worker abstraction |
+| Comlink | **4.4.2** | Web Worker abstraction |
 
 ---
 

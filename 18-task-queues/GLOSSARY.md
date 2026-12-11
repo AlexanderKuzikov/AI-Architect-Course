@@ -35,7 +35,7 @@
 Блокирующая Redis команда: ждёт появления элемента в LIST. BullMQ использует для получения задач из `waiting` списка без polling. Требует `maxRetriesPerRequest: null` в ioredis — иначе команда прерывается по таймауту retry.
 
 **BullMQ**  
-Node.js библиотека очередей задач на основе Redis. Версия 6.3.11 актуальна на октябрь 2026. Поддерживает: приоритеты, delay, cron, FlowProducer (DAG), rate limiting, OpenTelemetry. Работает в режиме at-least-once.
+Node.js библиотека очередей задач на основе Redis. Версия 6.7.13 актуальна на декабрь 2026. Поддерживает: приоритеты, delay, cron, FlowProducer (DAG), rate limiting, OpenTelemetry. Работает в режиме at-least-once.
 
 **Bull Board**  
 Web UI для мониторинга BullMQ очередей. npm: `@bull-board/express` (9.x). Отображает состояния задач, прогресс, ошибки, возможность retry/удаления. Обязательно защищать от публичного доступа.
@@ -57,6 +57,9 @@ Web UI для мониторинга BullMQ очередей. npm: `@bull-board/
 **DAG (Directed Acyclic Graph)**  
 Направленный ациклический граф зависимостей задач. В BullMQ реализуется через FlowProducer: дочерние задачи выполняются параллельно, родительская ждёт завершения всех. Без циклов — задача не может зависеть от своего потомка.
 
+**db (pg-boss)**  
+Адаптер БД в опциях соединения pg-boss: `new PgBoss({ db })`. db — адаптер БД (pg-boss 12: Drizzle/Knex/Kysely/Prisma), прямого `{ tx }` нет. Если адаптер разделяет транзакцию с бизнес-записью, INSERT задачи откатывается вместе с ней — основа exactly-once в pg-boss.
+
 **dead letter queue (DLQ)**  
 Очередь для задач исчерпавших все попытки retry. BullMQ не имеет встроенного DLQ — реализуется через `worker.on('failed')` с проверкой `attemptsMade >= attempts`. Используется для анализа системных сбоев и ручного replay.
 
@@ -71,13 +74,13 @@ Web UI для мониторинга BullMQ очередей. npm: `@bull-board/
 Опция ioredis: `false` — не ждать команды `READY` от Redis при соединении. Рекомендовано для BullMQ: ускоряет reconnect при временной недоступности Redis.
 
 **exactly-once**  
-Гарантия доставки: задача выполнится ровно один раз. Требует транзакционной атомарности между созданием задачи и бизнес-операцией. Реализуется через pg-boss с `{ tx: client }`. Redis-based очереди не поддерживают exactly-once нативно.
+Гарантия доставки: задача выполнится ровно один раз. Требует транзакционной атомарности между созданием задачи и бизнес-операцией. В pg-boss реализуется постановкой задачи через db-адаптер той же транзакции (`new PgBoss({ db })`; прямого `{ tx }` нет). Redis-based очереди не поддерживают exactly-once нативно.
 
 **expireInSeconds**  
 Параметр pg-boss: через сколько секунд активная задача считается stalled (воркер не отвечает). По истечении задача возвращается в очередь для повторной попытки. Аналог `lockDuration` в BullMQ.
 
 **extendLock**  
-Метод `job.extendLock(duration)` в BullMQ: продлевает lock активной задачи. Обязателен для задач выполняющихся дольше `lockDuration`. Вызывать с периодичностью `lockDuration / 2` или после каждого значимого шага.
+Метод `job.extendLock(token, duration)` в BullMQ: продлевает lock активной задачи; токен берётся из `job.token`. Обязателен для задач выполняющихся дольше `lockDuration`. Вызывать с периодичностью `lockDuration / 2` или после каждого значимого шага.
 
 ---
 
@@ -104,14 +107,14 @@ BullMQ класс для создания DAG-пайплайнов. `flowProduce
 Processor который можно выполнить несколько раз с одними данными без побочных эффектов. Обязателен при at-least-once семантике: при retry одна и та же задача выполняется повторно. Техника: проверять `documentId` в БД перед обработкой, использовать `jobId` как идемпотентный ключ.
 
 **ioredis**  
-Node.js Redis клиент. Версия 6.x актуальна на октябрь 2026: требует Node.js 20+ и использует RESP3 по умолчанию (`protocol: 2` возвращает wire-протокол v5). Используется BullMQ как транспорт. Критичные опции для BullMQ: `maxRetriesPerRequest: null`, `enableReadyCheck: false`.
+Node.js Redis клиент. Версия 6.1.1 актуальна на декабрь 2026: требует Node.js 20+ и использует RESP3 по умолчанию (`protocol: 2` переключает на RESP2). Используется BullMQ как транспорт. Критичные опции для BullMQ: `maxRetriesPerRequest: null`, `enableReadyCheck: false`.
 
 ---
 
 ## J
 
 **jobId**  
-Уникальный идентификатор задачи в BullMQ. Автогенерируется как UUID если не указан явно. При явном `jobId: 'my-id'` — повторный `queue.add()` с тем же `jobId` игнорируется (дедупликация). Использовать `documentId` как `jobId` для предотвращения дублей.
+Уникальный идентификатор задачи в BullMQ. Автогенерируется как растущий счётчик (`1`, `2`, ...) если не указан явно. При явном `jobId: 'my-id'` — повторный `queue.add()` с тем же `jobId` игнорируется (дедупликация). Использовать `documentId` как `jobId` для предотвращения дублей.
 
 ---
 
@@ -119,6 +122,9 @@ Node.js Redis клиент. Версия 6.x актуальна на октяб�
 
 **limiter**  
 Параметр BullMQ Worker: глобальный rate limit через Redis. `{ max: 60, duration: 60000 }` = не более 60 задач в минуту. Применяется ко всем Worker экземплярам суммарно — Redis-координированный.
+
+**localConcurrency**  
+Опция `WorkOptions` в pg-boss 12: число параллельных обработчиков внутри одного `boss.work()` вызова. Аналог `concurrency` в BullMQ.
 
 **lockDuration**  
 Время жизни lock активной задачи в BullMQ (мс). Если Worker не продлевает lock в течение этого времени — задача помечается как stalled. Должен быть больше максимального ожидаемого времени выполнения задачи.
@@ -138,7 +144,7 @@ Node.js Redis клиент. Версия 6.x актуальна на октяб�
 ## P
 
 **pg-boss**  
-Node.js библиотека очередей задач на основе PostgreSQL. Версия 12.35.1 актуальна на октябрь 2026. Использует `SKIP LOCKED` для конкурентного получения задач. Поддерживает transactional enqueue через `{ tx: client }`. Не требует отдельной инфраструктуры если PostgreSQL уже используется.
+Node.js библиотека очередей задач на основе PostgreSQL. Версия 12.41.0 актуальна на декабрь 2026. Использует `SKIP LOCKED` для конкурентного получения задач. Поддерживает transactional enqueue через db-адаптер БД в опциях соединения (`{ db }`); прямого `{ tx }` нет. Retention (`deleteAfterSeconds`, по умолчанию 604800) и retry (`retryLimit`, по умолчанию 2; `retryDelay`, `retryBackoff`, `expireInSeconds`, по умолчанию 900) задаются на уровне очереди через `boss.createQueue(name, options)`, а не в конструкторе. Не требует отдельной инфраструктуры если PostgreSQL уже используется.
 
 **pollingIntervalSeconds**  
 Параметр pg-boss Worker: как часто опрашивать таблицу задач. Дефолт: 2 секунды. PostgreSQL не имеет push-нотификаций для задач как Redis → pg-boss использует polling.
@@ -177,7 +183,7 @@ BullMQ класс для подписки на события очереди (co
 ## S
 
 **schedule**  
-pg-boss метод для Cron задач: `boss.schedule('name', '0 9 * * *', data)`. Хранит расписание в `pgboss.schedule` таблице. BullMQ аналог: `queue.add('name', data, { repeat: { pattern: '0 9 * * *' } })`.
+pg-boss метод для Cron задач: `boss.schedule('name', '0 9 * * *', data)`. Хранит расписание в `pgboss.schedule` таблице. BullMQ аналог: `queue.upsertJobScheduler('name', { pattern: '0 9 * * *' }, { data })`.
 
 **SIGTERM**  
 Unix сигнал запрашивающий корректное завершение процесса. Kubernetes и Docker посылают SIGTERM перед остановкой контейнера. Обработчик должен вызывать `worker.close()` / `boss.stop()` и завершать процесс после очистки.
@@ -195,14 +201,8 @@ PostgreSQL расширение для `SELECT ... FOR UPDATE SKIP LOCKED`. По
 
 ## T
 
-**teamSize**  
-Параметр pg-boss Work: число параллельных обработчиков внутри одного `boss.work()` вызова. Аналог `concurrency` в BullMQ.
-
-**teamRefill**  
-Параметр pg-boss Work: немедленно запрашивать новые задачи после завершения текущих. Без `teamRefill: true` — воркер ждёт следующего `pollingIntervalSeconds` после освобождения слота.
-
-**tx (pg-boss option)**  
-Параметр `boss.send(name, data, { tx: pgClient })`: выполнить INSERT задачи в контексте переданной pg транзакции. Если транзакция откатится — задача тоже откатится. Единственный способ достичь exactly-once семантики.
+**transactional (pg-boss)**  
+Опция `WorkOptions` в pg-boss 12: воркер обрабатывает задачи в транзакции. Рядом в `WorkOptions` живут `batchSize`, `localConcurrency`, `pollingIntervalSeconds`, `perJobResults`; retry и retention там нет — они задаются на уровне очереди в `boss.createQueue(name, options)`.
 
 ---
 
@@ -231,7 +231,7 @@ BullMQ класс для обработки задач. Создаёт отде�
 
 ## Б
 
-**Бэкпрессура** → см. *backpressure*
+**Противодавление (backpressure)** → см. *backpressure*
 
 ---
 
@@ -257,7 +257,7 @@ BullMQ класс для обработки задач. Создаёт отде�
 
 ## О
 
-**Откат задачи** → при использовании pg-boss с `{ tx }` — задача откатывается вместе с транзакцией. В BullMQ откат не поддерживается — compensating action реализуется вручную в processor.
+**Откат задачи** → при использовании pg-boss с db-адаптером той же транзакции — задача откатывается вместе с транзакцией. В BullMQ откат не поддерживается — compensating action реализуется вручную в processor.
 
 ---
 

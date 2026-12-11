@@ -26,13 +26,13 @@
 
 ## Актуальные версии
 
-> Октябрь 2026
+> Декабрь 2026
 
 | Инструмент | Версия | Назначение |
 | :-- | :-- | :-- |
-| Vitest | **5.0** | Unit / integration, Node.js + Vite |
-| Playwright | **1.63.x** | E2E, component testing |
-| testcontainers | **12.2.0** | Real dependencies в тестах |
+| Vitest | **5.1.2** | Unit / integration, Node.js + Vite |
+| Playwright | **1.66.x** | E2E, component testing |
+| testcontainers | **12.2.2** | Real dependencies в тестах |
 | Supertest | **7.x** | HTTP integration testing |
 | Jest | **30.x** | Legacy проекты, CJS |
 
@@ -87,7 +87,7 @@ e2e         | ~3-10s   | высокая             | очень выс. | ~$0.1
 
 ### Механика Vitest 5.x
 
-Vitest 5.0 требует Node.js ≥ 22.12 и Vite ≥ 6.4. Ключевое отличие от Jest: статический анализ `vi.mock()` поднят на уровень Vite-плагина, hoisting происходит до выполнения модуля.
+Vitest 5.1.2 требует Node.js ≥ 22.12 и Vite ≥ 6.4. Ключевое отличие от Jest: статический анализ `vi.mock()` поднят на уровень Vite-плагина, hoisting происходит до выполнения модуля.
 
 ```typescript
 // ✅ Правильно — тестируем поведение, не имплементацию
@@ -167,7 +167,7 @@ it('test 1', () => {
 
 ### testcontainers — механика
 
-testcontainers 12.2.0 запускает реальные Docker-контейнеры из тестов. Пакеты ставится по частям: `@testcontainers/postgresql`, `@testcontainers/redis` и др. Жизненный цикл контейнера управляется через `AsyncDisposable` (TS 5.2+ `using`).
+testcontainers 12.2.2 запускает реальные Docker-контейнеры из тестов. Пакеты ставится по частям: `@testcontainers/postgresql`, `@testcontainers/redis` и др. Жизненный цикл контейнера управляется через `AsyncDisposable` (TS 5.2+ `using`).
 
 ```typescript
 import { PostgreSqlContainer } from '@testcontainers/postgresql'
@@ -252,7 +252,7 @@ DOCKER_HOST=unix:///var/run/docker.sock
 
 ## 4. E2E testing
 
-### Playwright 1.63 — архитектура
+### Playwright 1.66 — архитектура
 
 Playwright запускает реальные браузеры (Chromium, Firefox, WebKit) в изолированных контекстах. С версии 1.56 добавлены **Test Agents** — planner/generator/healer loops для AI-assisted authoring.
 
@@ -707,7 +707,7 @@ E2E тест, который проверяет что форма сохраня
 > «Напиши тесты для модуля DocumentService»
 
 **Хорошая формулировка:**
-> «Используя Vitest 5.0 и testcontainers 12.2, напиши integration-тест для `DocumentService.process()`.
+> «Используя Vitest 5.1.2 и testcontainers 12.2.2, напиши integration-тест для `DocumentService.process()`.
 > Подними Postgres 16-alpine через `@testcontainers/postgresql`.
 > Сценарии: (1) документ со статусом `pending` переходит в `processed`, (2) документ с пустым `content` бросает `ValidationError`, (3) дубликат по `externalId` возвращает существующий документ без создания нового.
 > Не мокировать DB-слой. Изоляция через TRUNCATE в afterEach. Шаблон контейнера — в `test/helpers/postgres.ts`»
@@ -720,7 +720,7 @@ E2E тест, который проверяет что форма сохраня
 > «Добавь e2e тесты для checkout»
 
 **Хорошая формулировка:**
-> «Используя Playwright 1.63.x, напиши e2e тест для флоу оформления заказа.
+> «Используя Playwright 1.66.x, напиши e2e тест для флоу оформления заказа.
 > Селекторы — только `getByRole` и `getByTestId`, не CSS-классы.
 > Покрыть: успешный checkout с валидной картой, отказ при невалидной карте (mock payment API через `page.route()`).
 > Добавить `data-testid` к кнопке submit и confirmation message, если их нет.

@@ -21,14 +21,14 @@
 
 ## Актуальные версии
 
-> Октябрь 2026
+> Декабрь 2026
 
 | Инструмент | Версия | Назначение |
 | :-- | :-- | :-- |
-| Vite | **8.x** | Bundler + dev server |
+| Vite | **8.4.2** | Bundler + dev server |
 | Rollup | **4.x** | Bundler (Vite использует под капотом) |
-| @vitejs/plugin-react | **6.x** | React + HMR |
-| rollup-plugin-visualizer | **7.x** | Bundle analysis |
+| @vitejs/plugin-react | **6.3.1** | React + HMR |
+| rollup-plugin-visualizer | **7.3.0** | Bundle analysis |
 | vite-bundle-analyzer | **1.3.x** | Bundle analysis (альтернатива) |
 
 ---

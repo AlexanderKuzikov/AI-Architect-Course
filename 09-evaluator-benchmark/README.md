@@ -21,15 +21,15 @@
 
 ---
 
-## Актуальные версии (октябрь 2026)
+## Актуальные версии (декабрь 2026)
 
 
 | Инструмент    | Версия  | Лицензия        | Примечание                                    |
 | ------------- | ------- | --------------- | --------------------------------------------- |
-| DeepEval      | 4.2.7   | Apache 2.0      | pytest-compatible, 50+ метрик, LLM-as-Judge   |
-| Ragas         | 0.4.3   | Apache 2.0      | RAG-специфичные метрики, synthetic test gen   |
-| Promptfoo     | 0.123.1 | MIT             | YAML-driven, CLI, CI/CD gates, multi-provider |
-| Langfuse      | 3.x     | MIT (self-host) | Observability + evaluation, self-hosted       |
+| DeepEval      | 4.3.7   | Apache 2.0      | pytest-compatible, 50+ метрик, LLM-as-Judge   |
+| Ragas         | 0.4.4   | Apache 2.0      | RAG-специфичные метрики, synthetic test gen   |
+| Promptfoo     | 0.127.0 | MIT             | YAML-driven, CLI, CI/CD gates, multi-provider |
+| Langfuse      | 4.x (сервер); SDK: JS 3.39, Python 5.3 | MIT (self-host) | Observability + evaluation, self-hosted |
 | Arize Phoenix | latest  | Elastic 2.0     | RAG debugging, production monitoring          |
 
 
@@ -549,7 +549,7 @@ JUDGE_FEW_SHOT = """
 
 ### DeepEval — pytest-style evaluation
 
-DeepEval 3.9.2 — наиболее полный фреймворк для Python.  
+DeepEval 4.3.7 — наиболее полный фреймворк для Python.  
 50+ метрик, интеграция с pytest, поддержка мультимодальных кейсов:
 
 ```python
@@ -1144,12 +1144,12 @@ judge_response = client.chat.completions.create(
 
 Хорошая формулировка:
 
-> «Напиши класс `LMStudioJudge(DeepEvalBaseLLM)` для DeepEval 3.9.2,  
+> «Напиши класс `LMStudioJudge(DeepEvalBaseLLM)` для DeepEval 4.3.7,  
 > использующий OpenAI-compatible API на localhost:1234.  
 > Реализуй методы `load_model`, `generate`, `a_generate`, `get_model_name`.  
 > В `generate` и `a_generate`: temperature=0.0, max_tokens=1024, timeout=120 сек.  
 > При HTTPError или timeout — raise с информативным сообщением включающим model_name.  
-> Зависимости: openai>=1.0, deepeval>=3.7.»
+> Зависимости: openai>=1.0, deepeval>=4.3.»
 
 ---
 

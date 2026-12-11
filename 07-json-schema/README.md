@@ -21,7 +21,7 @@
 
 ---
 
-## Актуальные версии (октябрь 2026)
+## Актуальные версии (декабрь 2026)
 
 ### JSON Schema спецификация
 
@@ -38,10 +38,10 @@
 
 | Инструмент | Версия | Назначение |
 | :-- | :-- | :-- |
-| Pydantic | 2.x | Схемы и валидация, Python |
-| zod | 4.x (stable; актуальная 4.6.5) | Схемы и валидация, TypeScript/Node.js; v3 — legacy, миграция по гайду |
+| Pydantic | 2.14.4 | Схемы и валидация, Python |
+| zod | 4.6.7 (v3 — legacy, миграция по гайду) | Схемы и валидация, TypeScript/Node.js |
 | jsonschema | 4.x | Валидация JSON Schema, Python |
-| Outlines | 1.x | Constrained generation поверх HuggingFace / llama.cpp |
+| Outlines | 1.3.3 | Constrained generation поверх HuggingFace / llama.cpp |
 | llama.cpp | b11xxx (rolling) | Grammar sampling (GBNF) |
 | LM Studio | 0.4.x | OpenAI-совместимый API с `response_format` |
 
@@ -811,7 +811,7 @@ def build_validation_set(all_courts: list) -> list:
 > `website: Optional[str]`.
 > Constrained decoding через `client.beta.chat.completions.parse` с `response_format=CourtRecord`.
 > Бросает `ValidationError` при невалидном выводе. Без retry — вынести выше по стеку.
-> Python 3.12, openai>=1.50, pydantic>=2.0.»
+> Python 3.15, openai>=1.50, pydantic>=2.0.»
 
 **Формула:** **входной тип** + **выходная схема полностью** + **метод constrained decoding** +
 **поведение при ошибке** + **что НЕ входит в скоуп** + **зависимости и версии**
@@ -845,7 +845,7 @@ def build_validation_set(all_courts: list) -> list:
 > breakdown по полям (поле → count), первые N примеров расхождений.
 > Аргументы: `baseline.jsonl candidate.jsonl [--sample N] [--field FIELD]`.
 > `--field` фильтрует вывод по конкретному полю.
-> Python 3.12, только stdlib + deepdiff>=6.0. Без pandas.»
+> Python 3.15, только stdlib + deepdiff>=6.0. Без pandas.»
 
 ---
 

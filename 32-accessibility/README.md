@@ -21,13 +21,13 @@
 
 ## Актуальные версии
 
-> Октябрь 2026
+> Декабрь 2026
 
 | Стандарт / инструмент | Версия | Статус |
 | :-- | :-- | :-- |
 | WCAG | **2.2** (октябрь 2023) | Текущий стандарт, EAA/ADA/Section 508 ссылаются на него |
-| axe-core | **4.13.x** | Базовый движок для автоматической проверки |
-| @axe-core/playwright | **4.13.x** | Интеграция с Playwright |
+| axe-core | **4.14.1** | Базовый движок для автоматической проверки |
+| @axe-core/playwright | **4.14.1** | Интеграция с Playwright |
 | ARIA | **1.2** (июнь 2023) | Текущая спецификация; 1.3 — Working Draft, не для production |
 | NVDA | **актуальный релиз** | Screen reader Windows (бесплатный) |
 | VoiceOver | встроен macOS/iOS | Screen reader Apple |
@@ -561,7 +561,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
-        with: { node-version: '24' }
+        with: { node-version: '26' }
       - run: npm ci
       - run: npm run build
       - run: npx playwright install --with-deps chromium
@@ -705,7 +705,7 @@ jobs:
 
 **Хорошая формулировка:**
 > «Добавить Playwright accessibility тест в `e2e/a11y.spec.ts`:
-> 1. Установить `@axe-core/playwright@4.13.x`.
+> 1. Установить `@axe-core/playwright@4.14.1`.
 > 2. Тест для каждого URL: `/`, `/blog`, `/contact`.
 > 3. Использовать теги `['wcag2a', 'wcag2aa', 'wcag22aa']`.
 > 4. При нарушениях: `test.info().attach('violations', JSON)` и `expect(violations).toHaveLength(0)`.

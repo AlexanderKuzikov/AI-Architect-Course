@@ -24,7 +24,7 @@
 
 ## Актуальные версии
 
-> Проверено: сентябрь 2026
+> Проверено: декабрь 2026
 
 Локальный inference зависит от модели, backend, driver stack и quantization. Поэтому курс не пинит конкретные версии в тексте. Перед запуском проверь:
 
@@ -424,7 +424,7 @@ LM Studio 0.4.x с `llmster` headless daemon — прямая замена бе�
 ### Архитектурный стек Ollama
 
 ```
-Ollama 0.19
+Ollama 0.40
 ├── ollama CLI
 │   ├── ollama serve              # запустить daemon
 │   ├── ollama run <model>        # интерактивный чат
@@ -475,7 +475,7 @@ PARAMETER keep_alive -1
 # docker-compose.yml
 services:
   ollama:
-    image: ollama/ollama:0.19
+    image: ollama/ollama:0.40.22
     ports:
       - "11434:11434"
     volumes:
@@ -631,15 +631,15 @@ else:
 ```
 Механизм 1: JSON Schema через /v1/chat/completions (response_format)
   Backend: llama.cpp grammar sampling
-  Поддержка: LM Studio 0.4.x, Ollama 0.19, llama-server
+  Поддержка: LM Studio 0.4.x, Ollama 0.40, llama-server
   Ограничения: Draft 7, не все ключевые слова
 
 Механизм 2: llama-cpp-python прямой (grammar объект)
   Backend: llama.cpp напрямую без HTTP overhead
-  Поддержка: Python pipeline, llama-cpp-python 0.3.19
+  Поддержка: Python pipeline, llama-cpp-python 0.3.38
   Ограничения: Python-only, нет streaming через HTTP
 
-Механизм 3: Outlines (0.2.x)
+Механизм 3: Outlines (1.3.x)
   Backend: токен-уровневые маски поверх HF transformers или llama.cpp
   Поддержка: сложные схемы, regex, CFG
   Ограничения: overhead инициализации FSM (~100-500ms первый запрос)

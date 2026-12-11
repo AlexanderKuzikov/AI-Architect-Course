@@ -20,12 +20,12 @@
 
 ## Актуальные версии
 
-> Проверено: август 2026
+> Проверено: декабрь 2026
 
 | Инструмент | Версия | Назначение |
 |:--|:--|:--|
-| Graphiti | active | realtime knowledge graphs for agents |
-| Cognee | active | AI memory platform + knowledge graph |
+| Graphiti | 0.32.1 | realtime knowledge graphs for agents |
+| Cognee | 1.6.12 | AI memory platform + knowledge graph |
 | Neo4j + agent memory | active | graph-native memory |
 | pgvector | 0.8.x | vector search baseline |
 | LiteGraph / in-memory | рассматривать | локальные графы без сервера |

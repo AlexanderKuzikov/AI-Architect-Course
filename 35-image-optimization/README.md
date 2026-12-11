@@ -21,13 +21,13 @@
 
 ## Актуальные версии
 
-> Октябрь 2026
+> Декабрь 2026
 
 | Инструмент | Версия | Назначение |
 | :-- | :-- | :-- |
-| sharp | **0.35.x** | Node.js image processing |
+| sharp | **0.35.6** | Node.js image processing |
 | @squoosh/lib | заморожен | CLI инструмент, не для production pipeline |
-| vite-imagetools | **12.x** | Vite plugin: трансформации при import |
+| vite-imagetools | **12.0.2** | Vite plugin: трансформации при import |
 | Cloudflare Images | актуален | Image CDN + трансформации |
 | Imgix | актуален | Image CDN + URL-based трансформации |
 
@@ -627,7 +627,7 @@ Sharp с `withoutEnlargement: false` (default!) увеличит изображ�
 **Хорошая формулировка:**
 > «Написать Node.js скрипт `scripts/optimize-images.ts`:
 > 1. Сканировать `src/assets/images/**/*.{jpg,png}` рекурсивно.
-> 2. Для каждого изображения генерировать через sharp@0.35.x: AVIF (quality: 60, effort: 6), WebP (quality: 80), JPEG (quality: 85, mozjpeg: true) — для каждого из размеров: 400, 800, 1200px ширины с `withoutEnlargement: true`.
+> 2. Для каждого изображения генерировать через sharp@0.35.6: AVIF (quality: 60, effort: 6), WebP (quality: 80), JPEG (quality: 85, mozjpeg: true) — для каждого из размеров: 400, 800, 1200px ширины с `withoutEnlargement: true`.
 > 3. Пропускать если output уже существует И оригинал не изменился (сравнить mtime).
 > 4. Сохранять в `public/images/{name}-{width}w.{ext}`.
 > 5. Генерировать `src/assets/images/manifest.json` с путями для каждого оригинала.»

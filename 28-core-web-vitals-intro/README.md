@@ -21,12 +21,12 @@
 
 ## Актуальные версии
 
-> Октябрь 2026
+> Декабрь 2026
 
 | Инструмент | Версия | Назначение |
 | :-- | :-- | :-- |
-| Lighthouse | **13.5** | Lab performance audit |
-| web-vitals (npm) | **6.2** | Field measurement library (~3KB brotli) |
+| Lighthouse | **13.8.0** | Lab performance audit |
+| web-vitals (npm) | **6.2.3** | Field measurement library (~3KB brotli) |
 | Lighthouse CI (`@lhci/cli`) | **0.15.1** | CI gates для performance |
 | CrUX API | v1 | Field data от Chrome пользователей |
 

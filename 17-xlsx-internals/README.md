@@ -26,12 +26,12 @@
 
 | Инструмент | Версия | Примечание |
 |:--|:--|:--|
-| Node.js Active LTS | 24.x | октябрь 2026 |
+| Node.js Active LTS | 26.x | декабрь 2026 |
 | ExcelJS | 4.4.0 | стабильная; 4.4.1-prerelease.0 в тесте |
 | SheetJS (xlsx) | 0.20.3 (CDN/git) | npm пакет `xlsx` заморожен на 0.18.5 — использовать CDN или git |
-| node-xlsx | 0.24.x | обёртка над SheetJS, XLSX only |
-| PizZip | 3.3.x | raw ZIP манипуляция |
-| TypeScript | 5.x | октябрь 2026 |
+| node-xlsx | 0.25.0 | обёртка над SheetJS, XLSX only |
+| PizZip | 3.3.0 | raw ZIP манипуляция |
+| TypeScript | 7.0.2 | декабрь 2026 |
 
 > ⚠️ **SheetJS npm:** пакет `xlsx` на npm.js не обновлялся с 2022. Актуальная версия распространяется через `https://cdn.sheetjs.com` или `git+https://git.sheetjs.com/sheetjs/sheetjs.git`. Для production — пинить конкретный тег.
 
@@ -1039,7 +1039,7 @@ const account = 40702810100000012345; // 20 цифр — ПОТЕРЯ ТОЧНО
 еженедельное обновление. 1С выгружает XLSX — 15–25 МБ, 3–5 листов,
 смешанные типы данных.
 
-**Стек:** Node.js 24, ExcelJS stream reader + stream writer, PostgreSQL.
+**Стек:** Node.js 26, ExcelJS stream reader + stream writer, PostgreSQL.
 
 **Гипотеза:** ExcelJS streaming reader справится — у него есть
 WorkbookReader. 50K строк × 10 колонок = 500K ячеек, должно быть
@@ -1199,7 +1199,7 @@ strings бесполезными — они только добавляют over
 > «Добавь лист в существующий Excel»
 
 Хорошая формулировка:
-> «Реализуй TypeScript функцию `appendSheet(inputBuffer: Buffer, sheetName: string, data: (string|number|Date|null)[][]): Buffer`. Использовать PizZip 3.x. Алгоритм: 1) определить следующий sheetId через max существующих sheetId из workbook.xml; 2) сгенерировать sheet XML с inlineStr для строк (не shared strings), числами без типа, датами как ISO строками в inlineStr; 3) обновить [Content_Types].xml, xl/_rels/workbook.xml.rels, xl/workbook.xml; 4) удалить xl/calcChain.xml если присутствует; 5) сгенерировать ZIP с DEFLATE compression level 6. XML спецсимволы (&, <, >, ") — экранировать во всех строках. sheetName длиннее 31 символа — обрезать. Вернуть Buffer.»
+> «Реализуй TypeScript функцию `appendSheet(inputBuffer: Buffer, sheetName: string, data: (string|number|Date|null)[][]): Buffer`. Использовать PizZip 3.3.0. Алгоритм: 1) определить следующий sheetId через max существующих sheetId из workbook.xml; 2) сгенерировать sheet XML с inlineStr для строк (не shared strings), числами без типа, датами как ISO строками в inlineStr; 3) обновить [Content_Types].xml, xl/_rels/workbook.xml.rels, xl/workbook.xml; 4) удалить xl/calcChain.xml если присутствует; 5) сгенерировать ZIP с DEFLATE compression level 6. XML спецсимволы (&, <, >, ") — экранировать во всех строках. sheetName длиннее 31 символа — обрезать. Вернуть Buffer.»
 
 Формула: точный алгоритм + 5 шагов явно + экранирование + edge cases (calcChain, длинное имя).
 

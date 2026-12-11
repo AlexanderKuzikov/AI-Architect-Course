@@ -20,17 +20,17 @@
 
 ## Актуальные версии
 
-> Октябрь 2026
+> Декабрь 2026
 
 | Инструмент | Версия | Назначение |
 | :-- | :-- | :-- |
 | pino | **10.x** | Structured JSON logger |
 | pino-http | **11.x** | HTTP request logging middleware |
 | pino-pretty | **13.x** | Human-readable dev output |
-| `@opentelemetry/sdk-node` | **0.222.x** | OTel SDK для Node.js (experimental-ветка OTel JS) |
-| `@opentelemetry/sdk-metrics` | **2.x** | Стабильная ветка OTel JS |
-| `@opentelemetry/auto-instrumentations-node` | **0.80+** | Auto-instrument HTTP, Express, pg, Redis |
-| Grafana Loki | **3.7.0** | Log aggregation |
+| `@opentelemetry/sdk-node` | **0.302.x** | OTel SDK для Node.js (experimental-ветка OTel JS) |
+| `@opentelemetry/sdk-metrics` | **3.1.2** | Стабильная ветка OTel JS |
+| `@opentelemetry/auto-instrumentations-node` | **0.84.1** | Auto-instrument HTTP, Express, pg, Redis |
+| Grafana Loki | **3.7.11** | Log aggregation |
 
 ---
 
@@ -444,7 +444,7 @@ app.use((req, res, next) => {
 
 **`metricReader` (singular) deprecated**: опция `metricReader` помечена `@deprecated ... metricReaders instead` — использовать `metricReaders: []` (массив) для нескольких экспортеров.
 
-**Две ветки версий OTel JS**: стабильные пакеты (`@opentelemetry/sdk-metrics`, `@opentelemetry/resources`, `@opentelemetry/sdk-trace-node`) выходят как `2.x`, а experimental-пакеты (`@opentelemetry/sdk-node`, `@opentelemetry/auto-instrumentations-node`, exporters) — как `0.2xx`. Обе ветки живут параллельно, ставить нужно согласованный набор.
+**Две ветки версий OTel JS**: стабильные пакеты (`@opentelemetry/sdk-metrics`, `@opentelemetry/resources`) выходят как `3.x`, а experimental-пакеты (`@opentelemetry/sdk-node`, exporters) — как `0.302.x`; `@opentelemetry/auto-instrumentations-node` идёт отдельной веткой `0.84.x`. Обе ветки живут параллельно, ставить нужно согласованный набор.
 
 **OTel JS и TypeScript**: начиная с 2.0.0 OTel JS требует TypeScript ≥ 5.0.4 и Node.js ≥ 18.19.0. Целевой ES2022.
 
@@ -627,7 +627,7 @@ CourtDesk — сбор судебных дел + API для 1С-клиента (
 > «Добавь OpenTelemetry»
 
 **Хорошая формулировка:**
-> «Создай `instrumentation.ts` для @opentelemetry/sdk-node 0.222.x.
+> «Создай `instrumentation.ts` для @opentelemetry/sdk-node 0.302.x.
 > Resource: service.name, service.version, deployment.environment из env vars.
 > Trace exporter: OTLPTraceExporter на OTEL_EXPORTER_OTLP_ENDPOINT (default localhost:4318).
 > Metric reader: PeriodicExportingMetricReader, 15s interval, массив `metricReaders` (не устаревший metricReader).
@@ -636,7 +636,7 @@ CourtDesk — сбор судебных дел + API для 1С-клиента (
 > В SIGTERM handler: `await sdk.shutdown()`.
 > В getLogger(): читать traceId/spanId из `trace.getActiveSpan()?.spanContext()` и добавлять в child bindings.»
 
-Формула: OTel SDK (sdk-node 0.222.x + sdk-metrics 2.x) + resource + exporter/metric readers + auto-instrumentations + --import + shutdown + traceId в лог.
+Формула: OTel SDK (sdk-node 0.302.x + sdk-metrics 3.1.2) + resource + exporter/metric readers + auto-instrumentations + --import + shutdown + traceId в лог.
 
 ---
 

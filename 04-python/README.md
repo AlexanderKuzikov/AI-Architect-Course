@@ -24,17 +24,20 @@
 
 ---
 
-## Актуальные версии (октябрь 2026)
+## Актуальные версии (декабрь 2026)
 
 | Версия | Дата выхода | Статус | Поддержка до |
 |--------|-------------|--------|-------------|
 | Python 3.11 | Октябрь 2022 | Security only | Октябрь 2027 |
 | Python 3.12 | Октябрь 2023 | Security only | Октябрь 2028 |
 | Python 3.13 | Октябрь 2024 | Security only | Октябрь 2029 |
-| **Python 3.14** | **Октябрь 2025** | **Active (рекомендуется)** | **Октябрь 2030** |
+| Python 3.14 | Октябрь 2025 | Bugfix | Октябрь 2030 |
+| **Python 3.15** | **Октябрь 2026** | **Bugfix (рекомендуется)** | **Октябрь 2031** |
 
-**Для нового проекта:** Python 3.14 — free-threaded mode production-ready,
-t-strings, sub-interpreters в stdlib. Минимум Python 3.14 для новых проектов.
+**Для нового проекта:** Python 3.15 — lazy imports, frozendict, UTF-8 по умолчанию;
+free-threaded mode, t-strings и sub-interpreters доступны с 3.14.
+
+Минимум Python 3.15 для новых проектов, **кроме ML-контура**: vLLM и Unsloth на декабрь 2026 объявляют `requires_python < 3.15`, поэтому fine-tuning и inference-контейнеры остаются на 3.14, пока фреймворки не догонят. Разделять окружения дешевле, чем ждать.
 
 ---
 
@@ -158,8 +161,9 @@ threads = [threading.Thread(target=cpu_work, args=(10_000_000,))
 Все race conditions, которые раньше маскировал GIL — теперь реальны.
 Нужны явные блокировки (`threading.Lock`) для разделяемых данных.
 
-**Python 3.15+ (2026+):** ожидается что free-threading станет
-default build, а GIL-build станет opt-out вариантом.
+**Python 3.15 (октябрь 2026):** free-threading остаётся опциональной сборкой —
+по умолчанию ставится GIL-сборка. Для расширений появился Stable ABI
+для free-threaded сборок (PEP 803).
 
 ### Sub-interpreters — новая модель параллелизма (Python 3.14)
 
@@ -218,7 +222,14 @@ with Pool(processes=4) as pool:
 
 ---
 
-## 3. Современный Python 3.13 / 3.14
+## 3. Современный Python 3.13–3.15
+
+### Что дала 3.15 (октябрь 2026)
+
+- **UTF-8 по умолчанию** (PEP 686) — `open()`, `sys.stdin` и файловая система больше не зависят от локали. Для парсинга русских документов это снимает класс ошибок `UnicodeDecodeError` на машинах с cp1251.
+- **`frozendict`** — неизменяемый словарь в стандартной библиотеке; годится как ключ кэша и как значение по умолчанию без риска мутации.
+- **Lazy imports** — импорт можно отложить до первого обращения, и время старта CLI не платит за весь граф зависимостей.
+- **Free-threading остаётся опциональной сборкой**: по умолчанию ставится GIL-сборка. Появился Stable ABI для free-threaded сборок (PEP 803), то есть расширения начнут собираться один раз на обе.
 
 ### T-strings (Python 3.14, PEP 750)
 
@@ -582,7 +593,7 @@ Ruff (написан на Rust) заменяет `flake8` + `black` + `isort`:
 ```toml
 # pyproject.toml
 [tool.ruff]
-target-version = "py314"
+target-version = "py315"
 line-length = 100
 
 [tool.ruff.lint]
@@ -608,7 +619,7 @@ basedpyright src/
 Конфигурация в `pyproject.toml`:
 ```toml
 [tool.mypy]
-python_version = "3.14"
+python_version = "3.15"
 strict = true
 warn_return_any = true
 ```
@@ -771,12 +782,12 @@ uv init my-project
 cd my-project
 
 # Управление Python версиями — без pyenv
-uv python install 3.14
-uv python pin 3.14  # зафиксировать в .python-version
+uv python install 3.15
+uv python pin 3.15  # зафиксировать в .python-version
 
 # Виртуальное окружение
 uv venv                    # создать .venv
-uv venv --python 3.14      # с конкретной версией
+uv venv --python 3.15      # с конкретной версией
 
 # Зависимости
 uv add httpx pydantic       # добавить в pyproject.toml
@@ -794,7 +805,7 @@ uv run pytest
 [project]
 name = "doc-orchestrator"
 version = "0.1.0"
-requires-python = ">=3.14"
+requires-python = ">=3.15"
 dependencies = [
   "httpx>=0.27",
   "pydantic>=2.9",
@@ -815,10 +826,10 @@ dev-dependencies = [
 ]
 
 [tool.ruff]
-target-version = "py314"
+target-version = "py315"
 
 [tool.mypy]
-python_version = "3.14"
+python_version = "3.15"
 strict = true
 
 [tool.pytest.ini_options]
@@ -1014,7 +1025,7 @@ match response:
 > Параллельная обработка через asyncio.TaskGroup с max 5 одновременных.
 > Каждый документ обрабатывается через `analyze_document() -> DocumentAnalysis` (Pydantic модель).
 > При ошибке одного — продолжать остальные, собирать ошибки в список.
-> Python 3.14, strict mypy, ruff-совместимый код.
+> Python 3.15, strict mypy, ruff-совместимый код.
 > Без `any` типов. Без `requests`, только `httpx`.»
 
 ---
@@ -1048,7 +1059,7 @@ match response:
 ## 12. Чеклист архитектора
 
 ### Конфигурация проекта
-- [ ] Python 3.14 в `requires-python = ">=3.14"` в `pyproject.toml`
+- [ ] Python 3.15 в `requires-python = ">=3.15"` в `pyproject.toml`
 - [ ] `uv` для управления зависимостями и виртуальным окружением
 - [ ] `uv.lock` в репозитории для воспроизводимых сборок
 - [ ] `ruff` + `mypy --strict` в CI

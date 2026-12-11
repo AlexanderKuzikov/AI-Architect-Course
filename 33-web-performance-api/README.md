@@ -21,7 +21,7 @@
 
 ## Актуальные версии
 
-> Октябрь 2026
+> Декабрь 2026
 
 | API / инструмент | Статус | Поддержка |
 | :-- | :-- | :-- |
@@ -29,7 +29,7 @@
 | Resource Timing L2 | **Текущий** | Все major browsers |
 | Long Animation Frames (LoAF) | **Chromium-only** | Chrome/Edge 123+, FF и Safari не поддерживают |
 | Long Tasks API | **Заменён LoAF** | Chrome 58+ (все ещё работает, но без атрибуции) |
-| web-vitals | **6.x** | npm, 2026 |
+| web-vitals | **6.2.3** | npm, 2026 |
 | `performance.measureUserAgentSpecificMemory()` | **Stable** | Chrome 89+, requires cross-origin isolation |
 
 > **Navigation Timing L1** (`performance.navigation`, `performance.timing`) — deprecated. Использовать `PerformanceNavigationTiming` из L2.
@@ -387,7 +387,7 @@ function findCulpritScripts(interactionStart: number, interactionEnd: number) {
 ### web-vitals library (рекомендован)
 
 ```typescript
-// npm install web-vitals@6
+// npm install web-vitals@6.2.3
 import {
   onLCP, onINP, onCLS, onFCP, onTTFB,
   type Metric
@@ -628,14 +628,14 @@ BFCache restores дают аномально низкий LCP (~0ms). Prefetch n
 
 **Хорошая формулировка:**
 > «Добавить RUM pipeline:
-> 1. `npm install web-vitals@6`.
+> 1. `npm install web-vitals@6.2.3`.
 > 2. Файл `src/analytics/vitals.ts`: подписаться на `onLCP`, `onINP`, `onCLS`, `onFCP`, `onTTFB`.
 > 3. Отправка через `navigator.sendBeacon('/api/vitals', JSON.stringify({name, value, rating, id, navigationType}))`.
 > 4. Sampling 10%: `if (Math.random() > 0.1) return` до отправки.
 > 5. Flush при `visibilitychange → hidden`.
 > 6. Импортировать и вызывать `initVitals()` в entry point после first paint (не в head).»
 
-Формула: web-vitals 6 + sendBeacon + sampling 10% + flush при hidden + точка инициализации после first paint.
+Формула: web-vitals 6.2.3 + sendBeacon + sampling 10% + flush при hidden + точка инициализации после first paint.
 
 ---
 
@@ -663,7 +663,7 @@ BFCache restores дают аномально низкий LCP (~0ms). Prefetch n
 - [ ] Custom marks для бизнес-критичных операций (checkout, search)
 
 **Core Web Vitals**
-- [ ] web-vitals 6.x: `onLCP`, `onINP`, `onCLS`, `onFCP`, `onTTFB`
+- [ ] web-vitals 6.2.3: `onLCP`, `onINP`, `onCLS`, `onFCP`, `onTTFB`
 - [ ] Финализация при `visibilitychange → hidden`
 - [ ] Deduplicate по `metric.id` на бэкенде
 

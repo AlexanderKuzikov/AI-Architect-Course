@@ -24,7 +24,7 @@
 
 ## Актуальные версии
 
-> Проверено: август 2026
+> Проверено: декабрь 2026
 
 VLM-модели, vision encoder, projector, context length и reasoning режимы меняются быстрее, чем успевают обновляться учебные таблицы. Поэтому в этом модуле нет статичного leaderboard. Перед использованием нужно проверить:
 
@@ -511,7 +511,7 @@ record = DocumentRecord.model_validate_json(output)
 ```
 
 
-### API через LM Studio 0.4.8
+### API через LM Studio 0.4.31
 
 ```python
 # Для production: OpenAI-compatible API, без transformers overhead
@@ -797,7 +797,7 @@ messages = [
  GTX 1660 6 Гб           RTX 3090/4090 24 Гб        Multi-GPU / Cloud
       │                         │                          │
  CURRENT_VLM_MODEL Q4             CLOUD_VLM_MODEL mid           CLOUD_VLM_MODEL large
- LM Studio 0.4.8           LM Studio / vLLM          vLLM / NVIDIA NIM (NVIDIA-сервер для моделей)
+ LM Studio 0.4.31          LM Studio / vLLM          vLLM / NVIDIA NIM (NVIDIA-сервер для моделей)
  ~4-6 img/min              ~15-20 img/min            ~50+ img/min
  n_ctx до 16K              n_ctx до 32K              n_ctx до 262K
 
@@ -1053,7 +1053,7 @@ def preprocess(path: str) -> Image.Image:
 > «Напиши Python функцию `calculate_vl_budget(img_path: str, max_pixels: int, patch_size: int = 32) -> dict`,
 > которая возвращает: `visual_tokens`, `resized_width`, `resized_height`, `original_width`, `original_height`, `fits_8k_context: bool`.
 > Resize с сохранением aspect ratio, итоговые размеры кратны patch\_size.
-> Зависимости: только Pillow. Python 3.12.»
+> Зависимости: только Pillow. Python 3.15.»
 
 ---
 
@@ -1064,11 +1064,11 @@ def preprocess(path: str) -> Image.Image:
 
 Хорошая формулировка:
 > «Напиши async Python функцию `batch_document_extraction(image_paths: list[str], schema: type[BaseModel], concurrency: int = 2) -> list[BaseModel | None]`.
-> Backend: OpenAI-compatible API на localhost:1234 (LM Studio 0.4.8).
+> Backend: OpenAI-compatible API на localhost:1234 (LM Studio 0.4.31).
 > Каждый запрос: base64 image\_url с detail="high", /no\_think в user message,
 > `chat_template_kwargs: {"enable_thinking": false}` в extra\_body.
 > JSON parse error или timeout → None для элемента, без исключения.
-> Зависимости: openai>=1.0, Pillow, pydantic>=2.0. Python 3.12, только async.»
+> Зависимости: openai>=1.0, Pillow, pydantic>=2.0. Python 3.15, только async.»
 
 ---
 
@@ -1083,7 +1083,7 @@ def preprocess(path: str) -> Image.Image:
 > при исключении — пропустить без ошибки; 3) contrast enhance до 1.3;
 > 4) letterbox resize до 1024×1024 с белым фоном.
 > Вернуть dict: original\_size, output\_size, rotation\_applied (int), osd\_confidence (float или None).
-> JPEG quality=95. Зависимости: Pillow, pytesseract. Python 3.12.»
+> JPEG quality=95. Зависимости: Pillow, pytesseract. Python 3.15.»
 
 ---
 

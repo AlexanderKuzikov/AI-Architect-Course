@@ -24,11 +24,11 @@
 
 | Инструмент | Версия | Дата проверки |
 |:--|:--|:--|
-| Node.js Active LTS | 24.x | октябрь 2026 |
-| pgvector | 0.8.7 | октябрь 2026 |
-| Qdrant | 1.19.x | октябрь 2026 |
-| LM Studio | 0.4.25 | октябрь 2026 |
-| PostgreSQL | 18.x | октябрь 2026 |
+| Node.js Active LTS | 26.x | декабрь 2026 |
+| pgvector | 0.8.7 | декабрь 2026 |
+| Qdrant | 1.20.x | декабрь 2026 |
+| LM Studio | 0.4.31 | декабрь 2026 |
+| PostgreSQL | 19.x | декабрь 2026 |
 
 ---
 
@@ -277,7 +277,7 @@ IVFFlat (Inverted File Index):
 
 ### pgvector vs Qdrant
 
-| Критерий | pgvector 0.8.7 | Qdrant 1.19.x |
+| Критерий | pgvector 0.8.7 | Qdrant 1.20.x |
 |:--|:--|:--|
 | Интеграция с PostgreSQL | ✅ Нативная | ❌ Отдельный сервис |
 | Фильтрация по метаданным | ✅ SQL WHERE | ✅ Qdrant filters |

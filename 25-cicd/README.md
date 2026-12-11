@@ -21,7 +21,7 @@
 
 ## Актуальные версии
 
-> Октябрь 2026
+> Декабрь 2026
 
 | Компонент | Версия | Назначение |
 | :-- | :-- | :-- |
@@ -30,7 +30,7 @@
 | `actions/cache` | **v6** | Кэширование произвольных путей |
 | `docker/build-push-action` | **v7** | BuildKit сборка и push |
 | `docker/login-action` | **v4** | Аутентификация в registry |
-| GitHub Actions Runner | **v2.337+** | ubuntu-latest = Ubuntu 24.04 |
+| GitHub Actions Runner | **v2.337+** | ubuntu-latest = Ubuntu 26.04 |
 
 ---
 
@@ -288,7 +288,7 @@ jobs:
   test:
     strategy:
       matrix:
-        node-version: [20, 22, 24]
+        node-version: [22, 24, 26]
         os: [ubuntu-latest, windows-latest]
       fail-fast: false    # не отменять другие при failure одного
     runs-on: ${{ matrix.os }}
@@ -556,11 +556,11 @@ jobs:
 
 ---
 
-## 7. Реальный кейс: CI для курса из 52 модулей
+## 7. Реальный кейс: CI для курса из 58 модулей
 
 ### Контекст
 
-AI-Architect-Course: 52 модуля в Markdown, сборка в один HTML (course.html, ~5.9 MB) через `node glossary-links.mjs && node build-html.mjs`. Контент меняется массово (ревизии по 10+ файлов за раз), регрессии — битые ссылки между модулями, артефакты `[^N]`/`[web:NNN]` в код-блоках, сломанные code fences.
+AI-Architect-Course: 58 модулей в Markdown, сборка в один HTML (course.html, ~6.7 MB) через `node glossary-links.mjs && node build-html.mjs`. Контент меняется массово (ревизии по 10+ файлов за раз), регрессии — битые ссылки между модулями, артефакты `[^N]`/`[web:NNN]` в код-блоках, сломанные code fences.
 
 ### Задача
 

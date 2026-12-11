@@ -21,7 +21,7 @@
 
 ## Актуальные версии
 
-> Октябрь 2026
+> Декабрь 2026
 
 | API / инструмент | Статус | Поддержка |
 | :-- | :-- | :-- |
@@ -29,7 +29,7 @@
 | CSS `@property` | **Baseline 2024** | Chrome 85+, FF 128+, Safari 16.4+ |
 | Container Queries | **Baseline 2023** | Chrome 105+, FF 110+, Safari 16+ |
 | `content-visibility: auto` | **Широкая поддержка** | Chrome 85+, FF 125+, Safari 18+ |
-| `beasties` (inline critical CSS) | **актуален** | наследник Critters, Vite/Webpack |
+| `beasties` (inline critical CSS) | **0.5.7, актуален** | наследник Critters, Vite/Webpack |
 | `penthouse` | **актуален** | CLI/Node critical CSS extractor |
 
 ---

@@ -23,13 +23,13 @@
 
 | Инструмент / Сервис | Версия / Лимит | Дата проверки |
 |:--|:--|:--|
-| Node.js Active LTS | 24.x | октябрь 2026 |
-| LM Studio | 0.4.25 | октябрь 2026 |
+| Node.js Active LTS | 26.x | декабрь 2026 |
+| LM Studio | 0.4.31 | декабрь 2026 |
 | Groq free tier — CURRENT_REASONING_MODEL large | 30 RPM / 1 000 RPD / 100K TPD | март 2026 |
 | Groq free tier — CURRENT_LOCAL_TEXT_MODEL compact | 30 RPM / 14 400 RPD / 500K TPD | март 2026 |
 | Groq free tier — CURRENT_TEXT_MODEL mid | 60 RPM / 1 000 RPD / 500K TPD | март 2026 |
 | DaData API free tier | 10 000 запросов/сутки на ключ | март 2026 |
-| Sharp | 0.35.x | октябрь 2026 |
+| Sharp | 0.35.6 | декабрь 2026 |
 
 ---
 
@@ -846,7 +846,7 @@ Fallback-провайдер — не «другая модель в try/catch».
 > «Сделай фильтрацию изображений перед отправкой в GPT»
 
 Хорошая формулировка:
-> «Реализуй двухэтапный pipeline обработки изображений на Node.js 24. Этап 1 (gate): локальная VLM через LM Studio OpenAI-compatible API, промпт на детекцию цен, ответ `yes`/`no`. Этап 2 (main): облачный API, промпт на извлечение названия товара и цены в JSON `{name: string, price: string, currency: string}`. Перед каждым этапом — resize через Sharp до 1000px (fit: inside, withoutEnlargement: true, format: webp). Concurrency: максимум 3 параллельных запроса к gate (одна локальная GPU), максимум 5 к main. Логируй процент прошедших gate.»
+> «Реализуй двухэтапный pipeline обработки изображений на Node.js 26. Этап 1 (gate): локальная VLM через LM Studio OpenAI-compatible API, промпт на детекцию цен, ответ `yes`/`no`. Этап 2 (main): облачный API, промпт на извлечение названия товара и цены в JSON `{name: string, price: string, currency: string}`. Перед каждым этапом — resize через Sharp до 1000px (fit: inside, withoutEnlargement: true, format: webp). Concurrency: максимум 3 параллельных запроса к gate (одна локальная GPU), максимум 5 к main. Логируй процент прошедших gate.»
 
 Формула: конкретный стек + конкретные параметры resize + concurrency ограничения + формат вывода.
 

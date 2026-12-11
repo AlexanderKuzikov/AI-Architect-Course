@@ -55,7 +55,7 @@ Ragas метрика: доля ground truth информации покрыто�
 
 **DeepEval**
 Python-фреймворк для LLM evaluation с pytest-совместимым API.
-Версия 4.2.7 (октябрь 2026). Apache 2.0.
+Версия 4.3.7 (декабрь 2026). Apache 2.0.
 50+ метрик, G-Eval, поддержка локальных моделей через `DeepEvalBaseLLM`.
 
 **Difficulty Level**
@@ -98,7 +98,7 @@ Ragas метрика: степень поддержки ответа извле�
 **G-Eval**
 Паттерн LLM-оценки с явным chain-of-thought: судья описывает шаги оценки
 перед выставлением итоговой оценки. Снижает variance по сравнению с прямым scoring.
-Реализован нативно в DeepEval 4.2.7.
+Реализован нативно в DeepEval 4.3.7.
 
 **Ground Truth**
 Эталонный правильный ответ для тест-кейса, размеченный человеком.
@@ -137,7 +137,7 @@ Position bias митигируется через двойной прогон с
 
 **Promptfoo**
 YAML-driven инструмент для LLM evaluation и prompt comparison.
-Версия 0.123.1 (октябрь 2026). MIT лицензия. В марте 2026 приобретён OpenAI.
+Версия 0.127.0 (декабрь 2026). MIT лицензия. В марте 2026 приобретён OpenAI.
 CLI-first, CI/CD gates через `--fail-threshold`, поддержка мультипровайдерного сравнения.
 
 ## Q
@@ -149,7 +149,7 @@ CLI-first, CI/CD gates через `--fail-threshold`, поддержка мул�
 
 **Ragas**
 Python-фреймворк для RAG-специфичной evaluation.
-Версия 0.4.3 (январь 2026). Apache 2.0.
+Версия 0.4.4 (ноябрь 2026). Apache 2.0.
 Метрики: faithfulness, answer relevancy, context precision, context recall.
 Synthetic test generation из реальных документов через `TestsetGenerator`.
 

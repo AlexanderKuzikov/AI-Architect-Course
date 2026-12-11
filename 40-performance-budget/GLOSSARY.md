@@ -7,7 +7,7 @@
 ## B
 
 **BundleMon**  
-Инструмент (версия 2.x) мониторинга bundle size в CI. Сравнивает размер файлов текущего PR с base branch, публикует PR comment с таблицей delta, создаёт GitHub Check. Поддерживает glob паттерны для файлов с хешами.
+Инструмент (версия 3.2.0) мониторинга bundle size в CI. Сравнивает размер файлов текущего PR с base branch, публикует PR comment с таблицей delta, создаёт GitHub Check. Поддерживает glob паттерны для файлов с хешами.
 
 **budget.json**  
 Конфиг файл Lighthouse для ресурсных и timing бюджетов. Поддерживает `resourceSizes`, `resourceCounts`, `timings`. Используется в LHCI assertions как альтернатива inline конфигу.
@@ -55,7 +55,7 @@ Rollup/Vite плагин: генерирует `stats.html` с интеракт�
 Свойство `"sideEffects"` в `package.json`: сигнал bundler что файлы без явного импорта можно удалить при tree-shaking. `"sideEffects": false` — агрессивный tree-shaking. Отсутствие свойства → bundler не удаляет unused exports.
 
 **size-limit**  
-npm инструмент (версия 12.1.0): проверка bundle size с завершением с exit code 1 при превышении. Прост в настройке через `package.json`. `--why` флаг показывает топ contributors к размеру. Для npm пакетов и SPA.
+npm инструмент (версия 14.3.0): проверка bundle size с завершением с exit code 1 при превышении. Прост в настройке через `package.json`. `--why` флаг показывает топ contributors к размеру. Для npm пакетов и SPA.
 
 ---
 

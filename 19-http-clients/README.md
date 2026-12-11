@@ -26,15 +26,15 @@
 
 | Инструмент | Версия | Примечание |
 |:--|:--|:--|
-| Node.js Active LTS | 24.x | октябрь 2026 |
-| undici | 8.11.2 | bundled в Node.js 24 |
-| got | 16.0.0 | ESM-only; Node.js 22+ |
+| Node.js Active LTS | 26.x (24.x с 20.10.2026 в maintenance) | декабрь 2026 |
+| undici | 8.14.1 | bundled зависит от линии Node: 7.30.4 в 24.x, 8.14.1 в 26.x |
+| got | 16.3.1 | ESM-only; Node.js 22+ |
 | ky | 2.x | ESM-only; fetch-based |
-| axios | **1.20.0** | ⚠️ 1.14.1 и 0.30.4 скомпрометированы (31.03.2026), удалены из registry |
-| p-retry | 8.x | utility для retry логики |
+| axios | **1.22.0** | ⚠️ 1.14.1 и 0.30.4 скомпрометированы (31.03.2026), удалены из registry |
+| p-retry | 9.x | utility для retry логики |
 | opossum | 10.x | circuit breaker |
 
-> ⚠️ **CRITICAL (31.03.2026):** `axios@1.14.1` и `axios@0.30.4` содержат RAT через скомпрометированный npm аккаунт мейнтейнера. Обе версии удалены из registry. Актуальная чистая версия на октябрь 2026 — `1.20.0`. Детали в разделе 10.
+> ⚠️ **CRITICAL (31.03.2026):** `axios@1.14.1` и `axios@0.30.4` содержат RAT через скомпрометированный npm аккаунт мейнтейнера. Обе версии удалены из registry. Актуальная чистая версия на декабрь 2026 — `1.22.0`. Детали в разделе 10.
 
 ---
 
@@ -45,7 +45,7 @@
 ```
 Уровень 1: Встроенный transport
   ├── node:http / node:https   — низкоуровневый, без удобств
-  ├── undici                   — bundled в Node.js 18+/24.x, fetch() реализация
+  ├── undici                   — bundled в Node.js (7.30.4 в 24.x Maintenance, 8.14.1 в 26.x Active LTS), fetch() реализация
   └── fetch (global)           — встроен в Node.js 18+, undici под капотом
 
 Уровень 2: HTTP клиенты
@@ -72,7 +72,7 @@
 
 **Правило выбора:**
 ```
-Zero-dependency + Node.js 24.x + нужен контроль пула → undici Pool
+Zero-dependency + Node.js 26.x Active LTS (24.x — Maintenance) + нужен контроль пула → undici Pool
 Богатый API + retry + hooks + Node.js only → got 16.x
 Browser + Node.js + единый код → ky
 Axios в legacy codebase → пинить конкретную версию жёстко до аудита
@@ -213,7 +213,7 @@ describe('AI API client', () => {
       }));
 
     const result = await callWithRetry('Test prompt');
-    expect(result.choices.message.content).toBe('Hello');
+    expect(result.choices[0].message.content).toBe('Hello');
   });
 });
 ```
@@ -244,7 +244,7 @@ const apiClient: Got = got.extend({
   retry: {
     limit: 3,
     methods: ['GET', 'POST', 'PUT', 'DELETE'],
-    statusCodes: [408, 413, 429, 500, 502, 503, 504],
+    statusCodes: [408, 429, 500, 502, 503, 504],
     errorCodes: [
       'ETIMEDOUT', 'ECONNRESET', 'EADDRINUSE',
       'ECONNREFUSED', 'EPIPE', 'ENOTFOUND',
@@ -252,19 +252,20 @@ const apiClient: Got = got.extend({
     ],
     calculateDelay: ({ retryAfter, attemptCount, error }) => {
       // Уважать Retry-After заголовок (AI API часто его посылают)
-      if (retryAfter) return retryAfter * 1000;
+      if (retryAfter) return retryAfter; // got отдаёт значение в миллисекундах
       // Exponential backoff с jitter
       const base = Math.min(1000 * Math.pow(2, attemptCount - 1), 30_000);
-      const jitter = Math.random() * 0.3 * base; // ±30% jitter
+      const jitter = (Math.random() * 2 - 1) * 0.3 * base; // ±30% jitter
       return base + jitter;
     },
   },
   hooks: {
     beforeRetry: [
-      (options) => {
+      (error, retryCount) => {
+        const url = error.request?.requestUrl ?? error.options?.url?.toString();
         console.warn(
-          `[HTTP] Retry ${options.retryCount} для ${options.request?.requestUrl}: ` +
-          `${(options.error as HTTPError)?.response?.statusCode ?? options.error?.message}`
+          `[HTTP] Retry ${retryCount} для ${url}: ` +
+          `${(error as HTTPError)?.response?.statusCode ?? error.message}`
         );
       },
     ],
@@ -618,7 +619,7 @@ async function callAiWithRetry(
         }
 
         const data = await response.json() as { choices: Array<{ message: { content: string } }> };
-        return data.choices.message.content;
+        return data.choices[0].message.content;
 
       } catch (err: any) {
         // AbortError (отмена пользователем) — не ретраить
@@ -667,7 +668,7 @@ function parseRetryAfter(header: string | null | undefined): number | null {
 }
 ```
 
-**Практический вывод для архитектора:** Jitter — не опциональная красота. Без jitter все инстанции сервиса retry одновременно после сбоя → новый шторм запросов → новый сбой. `randomize: true` в p-retry или ручной `+ Math.random() * base * 0.3` — обязателен для любых retry в multi-instance деплоях.
+**Практический вывод для архитектора:** Jitter — не опциональная красота. Без jitter все инстанции сервиса retry одновременно после сбоя → новый шторм запросов → новый сбой. `randomize: true` в p-retry или ручной `(Math.random() * 2 - 1) * 0.3 * base` (±30%) — обязателен для любых retry в multi-instance деплоях.
 
 ---
 
@@ -712,7 +713,7 @@ async function callAiApiRaw(prompt: string): Promise<string> {
 
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   const data = await response.json() as { choices: Array<{ message: { content: string } }> };
-  return data.choices.message.content;
+  return data.choices[0].message.content;
 }
 
 const aiCircuitBreaker = new CircuitBreaker(callAiApiRaw, {
@@ -784,9 +785,9 @@ async function callAiResilient(prompt: string): Promise<string> {
     () => callAiWithCircuitBreaker(prompt), // CB внутри retry
     {
       retries: 2,
-      shouldRetry: (err) => {
+      shouldRetry: ({ error }) => {
         // Не ретраить если circuit OPEN — бессмысленно
-        if (err.message.includes('Circuit breaker is open')) return false;
+        if (error.message.includes('Circuit breaker is open')) return false;
         return true;
       },
     }
@@ -965,8 +966,8 @@ async function* streamCompletion(
 
       try {
         const parsed = JSON.parse(data);
-        const delta = parsed.choices?.?.delta?.content;
-        const finishReason = parsed.choices?.?.finish_reason;
+        const delta = parsed.choices?.[0]?.delta?.content;
+        const finishReason = parsed.choices?.[0]?.finish_reason;
 
         if (delta || finishReason) {
           yield {
@@ -1048,10 +1049,11 @@ function createInstrumentedClient(metrics: HttpMetrics): typeof got {
         },
       ],
       beforeRetry: [
-        (options) => {
+        (error, retryCount) => {
+          const url = error.request?.requestUrl ?? error.options?.url?.toString();
           metrics.increment('http_retries_total', {
-            host: new URL(String(options.request?.requestUrl)).hostname,
-            attempt: String(options.retryCount),
+            host: new URL(String(url)).hostname,
+            attempt: String(retryCount),
           });
         },
       ],
@@ -1118,7 +1120,7 @@ const sdk = new NodeSDK({
 ```
 
 **Затронутые версии:** `axios@1.14.1`, `axios@0.30.4` (удалены из registry)
-**Версии без инцидента:** `axios@1.14.0`, `axios@0.30.3`. Актуальная чистая — `1.20.0` (август 2026).
+**Версии без инцидента:** `axios@1.14.0`, `axios@0.30.3`. Актуальная чистая на декабрь 2026 — `1.22.0`.
 
 ### Диагностика
 
@@ -1130,7 +1132,7 @@ npm list axios
 ls node_modules/plain-crypto-js
 
 # Если заражены — немедленно:
-npm install axios@1.14.0
+npm install axios@1.22.0
 rm -rf node_modules/plain-crypto-js
 npm install --ignore-scripts
 
@@ -1144,7 +1146,7 @@ npm install --ignore-scripts
 // package.json: жёсткий пин для критичных зависимостей
 {
   "dependencies": {
-    "axios": "1.14.0"   // ✅ точная версия без ^ и ~
+    "axios": "1.22.0"   // ✅ точная версия без ^ и ~
   }
 }
 
@@ -1169,7 +1171,7 @@ undici: встроен в Node.js (npm maintainer = Node.js core team)
 got: 5M загрузок/неделю, меньшая поверхность
 
 Для новых проектов:
-  ✅ undici (Node.js 24.x, zero external deps)
+  ✅ undici (Node.js 26.x Active LTS / 24.x Maintenance, zero external deps)
   ✅ got 16
   ⚠️ axios — только при явной необходимости, пинить конкретную версию
 ```
@@ -1184,7 +1186,7 @@ got: 5M загрузок/неделю, меньшая поверхность
 ~5000 запросов/день к CURRENT_REASONING_MODEL large.
 Ограничения: 30 RPM, 1000 RPD, 100K TPD. API нестабилен.
 
-**Стек:** Node.js 24, undici Pool, p-retry 8, opossum 10.
+**Стек:** Node.js 24, undici Pool, p-retry 8, opossum 10 (исторический стек на момент инцидента).
 
 **Гипотеза:** retry + exponential backoff + circuit breaker
 решат проблему нестабильности.
@@ -1210,19 +1212,19 @@ undici Pool connections=10, Groq отвечает 2-10s. 10 соединений
 Решение: pool=20 + keepAliveTimeout=60s + мониторинг пула.
 
 Третья проблема — **circuit breaker открывался при rate limit**.
-opossum считает 429 ошибкой. При 30 запросах/сек с rate limit —
+opossum считает 429 ошибкой. При 30 RPM с rate limit —
 CB открывается за 2 секунды. Решение: 429 обрабатывается до CB
 (в retry логике), CB считает только 5xx и таймауты.
 
 **Вывод, противоречащий интуиции:**
 
 Самая частая причина падения pipeline — не «API не отвечает»,
-а «retry сожрал весь RPM». Меньше retry (2 вместо 4) + уважение
+а «retry сожрал весь RPM». Меньше retry (2 вместо 3) + уважение
 Retry-After = стабильнее чем агрессивный retry.
 
 | Стратегия | Success rate | RPM на retry | Среднее время |
 |-----------|-------------|-------------|---------------|
-| Retry 4, no Retry-After | 94% | 180 (6×) | 45s |
+| Retry 3, no Retry-After | 94% | 90 (3×) | 45s |
 | Retry 2 + Retry-After | 98.5% | 12 (0.4×) | 18s |
 | + pool=20 + мониторинг | 99.2% | 8 | 12s |
 
@@ -1242,7 +1244,7 @@ Retry-After = стабильнее чем агрессивный retry.
 
 **Выглядит правильно:** экспоненциальный backoff — стандарт.
 
-**Почему ошибка:** все инстанции сервиса падают одновременно → retry одновременно с одинаковой задержкой → шторм повторных запросов → повторный сбой. `randomize: true` или `jitter = random * 0.3 * delay` — обязателен в multi-instance деплое.
+**Почему ошибка:** все инстанции сервиса падают одновременно → retry одновременно с одинаковой задержкой → шторм повторных запросов → повторный сбой. `randomize: true` или `jitter = (Math.random() * 2 - 1) * 0.3 * delay` (±30%) — обязателен в multi-instance деплое.
 
 ---
 
@@ -1308,7 +1310,7 @@ Retry-After = стабильнее чем агрессивный retry.
 > «Сделай HTTP клиент для AI API»
 
 Хорошая формулировка:
-> «Реализуй TypeScript класс `AiApiClient` использующий undici 8.x Pool. Конструктор принимает `{baseUrl: string, apiKey: string, poolSize?: number, inferenceTimeoutMs?: number}`. Дефолты: poolSize=10, inferenceTimeoutMs=120000. Метод `complete(prompt: string, signal?: AbortSignal): Promise<string>` — POST /v1/chat/completions, model: process.env.CURRENT_TEXT_MODEL || "current-text-model", парсить choices[0].message.content. Retry через p-retry 8.x: maxAttempts=4, exponential backoff с jitter (randomize: true), ретраить только 429/500/502/503/504 и network ошибки. Для 429 — читать Retry-After заголовок и ждать указанное время. AbortError — немедленно выбрасывать без retry. Метод `getStats()` возвращает `{connected, free, pending}` из Pool stats.»
+> «Реализуй TypeScript класс `AiApiClient` использующий undici 8.x Pool. Конструктор принимает `{baseUrl: string, apiKey: string, poolSize?: number, inferenceTimeoutMs?: number}`. Дефолты: poolSize=10, inferenceTimeoutMs=120000. Метод `complete(prompt: string, signal?: AbortSignal): Promise<string>` — POST /v1/chat/completions, model: process.env.CURRENT_TEXT_MODEL || "current-text-model", парсить choices[0].message.content. Retry через p-retry 9.x: maxAttempts=4, exponential backoff с jitter (randomize: true), ретраить только 429/500/502/503/504 и network ошибки. Для 429 — читать Retry-After заголовок и ждать указанное время. AbortError — немедленно выбрасывать без retry. Метод `getStats()` возвращает `{connected, free, pending}` из Pool stats.»
 
 Формула: pooling + retry семантика + Retry-After + AbortError handling + stats.
 
@@ -1320,7 +1322,7 @@ Retry-After = стабильнее чем агрессивный retry.
 > «Добавь circuit breaker для внешнего API»
 
 Хорошая формулировка:
-> «Реализуй TypeScript функцию `createCircuitBreaker<T>(fn: (...args: any[]) => Promise<T>, options: {name: string, timeout?: number, errorThresholdPercentage?: number, resetTimeout?: number, fallback?: (...args: any[]) => T|Promise<T>}): {fire: (...args: any[]) => Promise<T>, getStatus: () => {state: 'CLOSED'|'OPEN'|'HALF-OPEN', stats: object}}`. Использовать opossum 10.x. Дефолты: timeout=30000, errorThresholdPercentage=50, resetTimeout=30000 (дефолты самого opossum). Логировать state transitions (open/halfOpen/close) через console.warn/log. На каждый success — вызывать metrics.histogram("cb_latency_ms", latency, {name}). На каждый failure — metrics.increment("cb_failures", {name}). metrics — глобальный объект передаваемый при инициализации модуля.»
+> «Реализуй TypeScript функцию `createCircuitBreaker<T>(fn: (...args: any[]) => Promise<T>, options: {name: string, timeout?: number, errorThresholdPercentage?: number, resetTimeout?: number, fallback?: (...args: any[]) => T|Promise<T>}): {fire: (...args: any[]) => Promise<T>, getStatus: () => {state: 'CLOSED'|'OPEN'|'HALF-OPEN', stats: object}}`. Использовать opossum 10.x. Дефолты: timeout=30000 (для AI inference; дефолт opossum — 3000), errorThresholdPercentage=50, resetTimeout=30000. Логировать state transitions (open/halfOpen/close) через console.warn/log. На каждый success — вызывать metrics.histogram("cb_latency_ms", latency, {name}). На каждый failure — metrics.increment("cb_failures", {name}). metrics — глобальный объект передаваемый при инициализации модуля.»
 
 Формула: дженерик + все опции + state logging + метрики + экспорт status.
 

@@ -20,12 +20,12 @@
 
 ## Актуальные версии
 
-> Проверено: сентябрь 2026
+> Проверено: декабрь 2026
 
 | Инструмент | Версия | Назначение |
 |:--|:--|:--|
 | `webview/webview_go` | v0.0.0-2024+ | Go bindings для webview (C library) |
-| Go | 1.27 | toolchain, сборка |
+| Go | 1.27.5 | toolchain, сборка |
 | WebView2 (Windows) | встроен в Win10/11 | движок рендеринга |
 | WebKitGTK (Linux) | `libwebkit2gtk-4.0` | движок рендеринга |
 | WKWebView (macOS) | встроен | движок рендеринга |

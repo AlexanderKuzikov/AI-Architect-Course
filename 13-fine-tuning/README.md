@@ -25,13 +25,13 @@
 
 | Инструмент | Версия | Дата проверки |
 |:--|:--|:--|
-| Python | 3.12+ | октябрь 2026 |
-| Unsloth | 2026.9.x (PyPI) | октябрь 2026 |
-| PEFT (HuggingFace) | 0.21.x | октябрь 2026 |
-| Transformers | 5.x | октябрь 2026 |
-| Axolotl | 0.20.x | октябрь 2026 |
-| bitsandbytes | 0.50.x | октябрь 2026 |
-| LM Studio | 0.4.25 | октябрь 2026 |
+| Python | 3.12–3.14 (Unsloth требует `<3.15`) | декабрь 2026 |
+| Unsloth | 2026.12.7 (PyPI) | декабрь 2026 |
+| PEFT (HuggingFace) | 0.22.0 | декабрь 2026 |
+| Transformers | 5.27.1 | декабрь 2026 |
+| Axolotl | 0.21.1 | декабрь 2026 |
+| bitsandbytes | 0.50.2 | декабрь 2026 |
+| LM Studio | 0.4.31 | декабрь 2026 |
 
 ---
 
@@ -331,7 +331,7 @@ alpha = r/2 → scaling = 0.5 (консервативно, для малых д�
 
 ## 6. Фреймворки: Unsloth vs Axolotl vs PEFT
 
-| Критерий | Unsloth 2026.9 | Axolotl 0.20.x | PEFT 0.21+ |
+| Критерий | Unsloth 2026.12.7 | Axolotl 0.21.1 | PEFT 0.22.0 |
 |:--|:--|:--|:--|
 | Скорость обучения | ✅ 2–3× быстрее | Стандартная | Стандартная |
 | VRAM эффективность | ✅ Лучшая | Хорошая | Базовая |
@@ -627,7 +627,7 @@ async function evaluateWithLLM(
 судебных органов. Базовая модель (актуальная локальная, Q4_K_M) с промптом
 давала 72% field accuracy. Нужно 85%+.
 
-**Стек:** Python 3.12, Unsloth 2026.3, QLoRA (r=16, alpha=16),
+**Стек:** Python 3.14, Unsloth 2026.12.7, QLoRA (r=16, alpha=16),
 GTX 1660 6 ГБ, 750 размеченных примеров в Alpaca формате.
 
 **Гипотеза:** fine-tuning на 750 доменных примерах поднимет
@@ -766,7 +766,7 @@ Cost breakdown:
 > «Подготовь датасет для fine-tuning»
 
 Хорошая формулировка:
-> «Реализуй на Python 3.12 скрипт подготовки датасета для instruction fine-tuning. Входные данные: JSONL файл с полями `raw_text` и `expected_json`. Выходной формат: Alpaca JSONL с полями `instruction`, `input`, `output`. `instruction` — фиксированный промпт из константы. Добавь: стратифицированный train/val/test split 80/10/10 по хэшу поля `source_id` (не random). Логируй: общее число примеров, распределение по split, количество примеров где `expected_json` содержит null-поля (отдельная метрика).»
+> «Реализуй на Python 3.14 скрипт подготовки датасета для instruction fine-tuning. Входные данные: JSONL файл с полями `raw_text` и `expected_json`. Выходной формат: Alpaca JSONL с полями `instruction`, `input`, `output`. `instruction` — фиксированный промпт из константы. Добавь: стратифицированный train/val/test split 80/10/10 по хэшу поля `source_id` (не random). Логируй: общее число примеров, распределение по split, количество примеров где `expected_json` содержит null-поля (отдельная метрика).»
 
 Формула: формат входа/выхода + split стратегия + метрики датасета.
 
@@ -778,7 +778,7 @@ Cost breakdown:
 > «Запусти fine-tuning модели на наших данных»
 
 Хорошая формулировка:
-> «Напиши скрипт QLoRA fine-tuning на Python 3.12 с Unsloth 2026.3. Модель: `CURRENT_LOCAL_FINETUNE_MODEL`. Параметры: r=16, lora_alpha=16, все target_modules, gradient_checkpointing="unsloth", fp16=True, batch_size=1, gradient_accumulation=4, lr=2e-4, 3 эпохи. Датасет: `data/train.jsonl` и `data/val.jsonl` в Alpaca формате. Early stopping: если eval_loss не улучшается 3 eval шага подряд — остановить. Сохранять checkpoint каждые 100 шагов в `./checkpoints/`. После обучения экспортировать merged GGUF q4_k_m в `./output/model.gguf`.»
+> «Напиши скрипт QLoRA fine-tuning на Python 3.14 с Unsloth 2026.12.7. Модель: `CURRENT_LOCAL_FINETUNE_MODEL`. Параметры: r=16, lora_alpha=16, все target_modules, gradient_checkpointing="unsloth", fp16=True, batch_size=1, gradient_accumulation=4, lr=2e-4, 3 эпохи. Датасет: `data/train.jsonl` и `data/val.jsonl` в Alpaca формате. Early stopping: если eval_loss не улучшается 3 eval шага подряд — остановить. Сохранять checkpoint каждые 100 шагов в `./checkpoints/`. После обучения экспортировать merged GGUF q4_k_m в `./output/model.gguf`.»
 
 Формула: точная версия + все гиперпараметры + early stopping + экспорт.
 
@@ -790,7 +790,7 @@ Cost breakdown:
 > «Проверь качество fine-tuned модели»
 
 Хорошая формулировка:
-> «Реализуй скрипт оценки на Python 3.12. Входные данные: test.jsonl (Alpaca формат), путь к GGUF модели (через llama-cpp-python). Метрики: exact_match (JSON сравнение после parse), structural_error_rate (JSONDecodeError / total), field_accuracy (per-field сравнение для известных полей схемы). Сравни с baseline: те же тесты на базовой модели без fine-tuning. Вывод: таблица baseline vs fine-tuned по каждой метрике + delta. Сохрани результаты в `eval_results.json`.»
+> «Реализуй скрипт оценки на Python 3.14. Входные данные: test.jsonl (Alpaca формат), путь к GGUF модели (через llama-cpp-python). Метрики: exact_match (JSON сравнение после parse), structural_error_rate (JSONDecodeError / total), field_accuracy (per-field сравнение для известных полей схемы). Сравни с baseline: те же тесты на базовой модели без fine-tuning. Вывод: таблица baseline vs fine-tuned по каждой метрике + delta. Сохрани результаты в `eval_results.json`.»
 
 Формула: конкретные метрики + сравнение с baseline + формат вывода.
 

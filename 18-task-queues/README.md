@@ -26,14 +26,14 @@
 
 | Инструмент | Версия | Дата проверки |
 |:--|:--|:--|
-| Node.js Active LTS | 24.x | октябрь 2026 |
-| BullMQ | 6.x (практика на 6.3.11) | октябрь 2026 |
-| ioredis | 6.x (RESP3 по умолчанию) | октябрь 2026 |
-| pg-boss | 12.35.1 | октябрь 2026 |
-| Redis | 8.x | октябрь 2026 |
-| PostgreSQL | 18.x | октябрь 2026 |
-| @bull-board/express | 9.x | октябрь 2026 |
-| bullmq-otel | 2.x | октябрь 2026 |
+| Node.js Active LTS | 26.x (24.x с 20.10.2026 в maintenance) | декабрь 2026 |
+| BullMQ | 6.x (практика на 6.7.13) | декабрь 2026 |
+| ioredis | 6.x (RESP3 по умолчанию) | декабрь 2026 |
+| pg-boss | 12.41.0 | декабрь 2026 |
+| Redis | 8.x | декабрь 2026 |
+| PostgreSQL | 19.x (18.7 поддерживается до 2030) | декабрь 2026 |
+| @bull-board/express | 9.x | декабрь 2026 |
+| bullmq-otel | 2.0.1 | декабрь 2026 |
 
 ---
 
@@ -64,7 +64,7 @@ Exactly-once:
 
 | Критерий | BullMQ 6.x | pg-boss 12.x |
 |:--|:--|:--|
-| Хранилище | Redis 8.x | PostgreSQL 18.x |
+| Хранилище | Redis 8.x | PostgreSQL 19.x |
 | Гарантия | At-least-once | Exactly-once (SKIP LOCKED) |
 | Дополнительная инфра | ✅ Нужен Redis | ❌ Уже есть Postgres |
 | Производительность | ✅ 10K–100K job/s | ~1K–5K job/s |
@@ -537,8 +537,12 @@ const UpdateCounterpartySchema =
 // ❌ default переприменяется .partial() и затирает stored
 const UpdateSchema = BaseSchema.partial();
 
-// ✅ без default(), слияние в сервисе
-const UpdateSchema = BaseSchema.partial().superRefine(refineRules);
+// ✅ без .partial(): поля .optional() вручную, default не переприменяется
+const UpdateSchema = z.object({
+  type: BaseSchema.shape.type.optional(),
+  snils: BaseSchema.shape.snils.optional(),
+  kpp: BaseSchema.shape.kpp.optional(),
+}).superRefine(refineRules);
 // в сервисе: const next = { ...current, ...parsed.data };
 ```
 
@@ -768,9 +772,12 @@ const boss = new PgBoss({
   // Или отдельные параметры:
   // host, port, database, user, password
   max: 10,              // размер пула соединений
-  archiveCompletedAfterSeconds: 60 * 60 * 24,  // архивировать через 24h
-  deleteAfterDays: 7,   // удалять через 7 дней
 });
+
+// Retention и retry — не опции конструктора, а опции очереди
+// (задаются в boss.createQueue(name, options), см. «Worker в pg-boss» ниже):
+// deleteAfterSeconds (по умолчанию 604800 — 7 дней), retryLimit (по умолчанию 2),
+// retryDelay, retryBackoff, expireInSeconds (по умолчанию 900)
 
 boss.on('error', (err) => console.error('[pg-boss]', err));
 
@@ -786,7 +793,10 @@ import { PgBoss } from 'pg-boss';
 import { Pool } from 'pg';
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
-const boss = new PgBoss({ connectionString: process.env.DATABASE_URL });
+// db — адаптер БД (pg-boss 12: Drizzle/Knex/Kysely/Prisma), прямого { tx } нет.
+// Транзакционная постановка достигается только если db-адаптер разделяет
+// транзакцию с бизнес-записью ниже (адаптер строится на том же соединении).
+const boss = new PgBoss({ db });
 
 // ✅ Задача создаётся в той же транзакции что и бизнес-данные
 // Если транзакция откатится — задача тоже откатится
@@ -802,14 +812,13 @@ async function createOrderAndEnqueue(
       'INSERT INTO orders(customer_id, total) VALUES($1, $2) RETURNING id',
       [orderData.customerId, orderData.total]
     );
-    const orderId = rows.id;
+    const orderId = rows[0].id;
 
     // 2. Поставить задачу в ТОЙ ЖЕ транзакции
-    // Задача появится в очереди ТОЛЬКО если транзакция закоммитится
-    await boss.send(
-      { name: 'send-order-confirmation', data: { orderId } },
-      { tx: client } // ← передаём pg client = та же транзакция
-    );
+    // Задача появится в очереди ТОЛЬКО если транзакция закоммитится.
+    // SendOptions опции tx не содержит: boss.send вызывается без неё,
+    // транзакционность обеспечивает db-адаптер из заголовка примера.
+    await boss.send('send-order-confirmation', { orderId });
 
     await client.query('COMMIT');
     return orderId;
@@ -831,20 +840,25 @@ interface SendEmailData {
   templateId: string;
 }
 
-// Создать очередь
-await boss.createQueue('send-order-confirmation');
+// Создать очередь.
+// Retention и retry лимит задаются здесь, на уровне очереди (дефолты:
+// deleteAfterSeconds — 604800, retryLimit — 2, expireInSeconds — 900)
+await boss.createQueue('send-order-confirmation', {
+  deleteAfterSeconds: 60 * 60 * 24 * 7,  // удалять завершённые через 7 дней
+  retryLimit: 3,
+  retryBackoff: true,    // exponential backoff
+  expireInSeconds: 60,   // задача считается stalled через 60s
+});
 
-// Воркер
+// Воркер.
+// WorkOptions знает batchSize, localConcurrency,
+// pollingIntervalSeconds, transactional, perJobResults
 await boss.work<SendEmailData>(
   'send-order-confirmation',
   {
     batchSize: 5,          // получать до 5 задач за раз
+    localConcurrency: 3,   // параллельных обработчиков
     pollingIntervalSeconds: 2,
-    teamSize: 3,           // параллельных обработчиков
-    teamRefill: true,      // immediately poll for more after completion
-    retryLimit: 3,
-    retryBackoff: true,    // exponential backoff
-    expireInSeconds: 60,   // задача считается stalled через 60s
   },
   async (jobs) => {
     // pg-boss передаёт массив (batchSize) — обрабатываем все
@@ -879,20 +893,20 @@ GROUP BY name, state
 ORDER BY count DESC;
 
 -- Провалившиеся задачи за последние 24h
-SELECT id, name, data, output, retrycount, createdon, completedon
+SELECT id, name, data, output, retry_count, created_on, completed_on
 FROM pgboss.job
 WHERE state = 'failed'
-  AND createdon > NOW() - INTERVAL '24 hours'
-ORDER BY createdon DESC;
+  AND created_on > NOW() - INTERVAL '24 hours'
+ORDER BY created_on DESC;
 
 -- Throughput по очередям
 SELECT
   name,
-  DATE_TRUNC('hour', completedon) as hour,
+  DATE_TRUNC('hour', completed_on) as hour,
   COUNT(*) as completed
 FROM pgboss.job
 WHERE state = 'completed'
-  AND completedon > NOW() - INTERVAL '24 hours'
+  AND completed_on > NOW() - INTERVAL '24 hours'
 GROUP BY name, hour
 ORDER BY hour DESC;
 ```
@@ -980,7 +994,7 @@ async function longProcessor(job: Job): Promise<void> {
     await renderPage(page);
     // Продлевать lock каждые N страниц
     if (page % 10 === 0) {
-      await job.extendLock(30_000); // ещё 30s
+      await job.extendLock(job.token!, 30_000); // token обязателен; ещё 30s
     }
   }
 }
@@ -1068,18 +1082,29 @@ app.get('/metrics', async (req, res) => {
 ```typescript
 import { NodeSDK } from '@opentelemetry/sdk-node';
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http';
-import { BullMQInstrumentation } from 'bullmq-otel';
+import { BullMQOtel } from 'bullmq-otel';
+import { Queue, Worker } from 'bullmq';
 
 const sdk = new NodeSDK({
   traceExporter: new OTLPTraceExporter({
     url: process.env.OTEL_EXPORTER_OTLP_ENDPOINT,
   }),
-  instrumentations: [
-    new BullMQInstrumentation(), // ✅ автоматически трассирует enqueue + process
-  ],
 });
 
 await sdk.start();
+
+// bullmq-otel 2.x: класс BullMQOtel реализует telemetry-интерфейс BullMQ
+// и передаётся опцией telemetry в Queue/Worker, а не в NodeSDK.instrumentations
+const telemetry = new BullMQOtel();
+
+const queue = new Queue('pdf-process', {
+  connection: redisConnectionOptions,
+  telemetry, // ✅ автоматически трассирует enqueue
+});
+const worker = new Worker('pdf-process', processPdf, {
+  connection: redisConnectionOptions,
+  telemetry, // ✅ автоматически трассирует process
+});
 // Теперь каждая задача BullMQ создаёт span:
 // → queue.add() → span: "bullmq.add pdf-process"
 // → worker.process() → span: "bullmq.process pdf-process/process"
@@ -1207,7 +1232,7 @@ class IncrementalCollector {
 Каждый документ: text extraction → render preview → LLM summarization.
 Документы приходят пачками после парсинга Telegram-канала.
 
-**Стек:** Node.js 24, BullMQ 6.3.11, Redis 8, LM Studio, Got 16.
+**Стек:** Node.js 24, BullMQ 6.3.11, Redis 8, LM Studio, Got 16 (исторический стек на момент инцидента).
 
 **Гипотеза:** BullMQ FlowProducer с DAG «extract → render → summarize»
 даст чистый pipeline. Дети параллельно, родитель ждёт все результаты.
@@ -1229,7 +1254,7 @@ latency (DOCX ~200ms, 50-страничный PDF ~15s). FlowProducer держи
 
 Вторая проблема — **stalled jobs при долгом рендеринге**. PDFium
 50 страниц @ 200dpi = 5–15s. Lock 30s, batch 4 → 60s → lock expiry.
-Решение: `await job.extendLock(30_000)` каждые 10 страниц.
+Решение: `await job.extendLock(job.token!, 30_000)` каждые 10 страниц.
 
 **Вывод, противоречащий интуиции:**
 
@@ -1244,6 +1269,8 @@ FlowProducer красиво выглядел на диаграмме, но дв�
 | Complexity кода | ~400 строк | ~200 строк |
 
 ---
+
+## 12. Антипаттерны
 
 ### «Идемпотентный ключ из пары переходов»
 
@@ -1260,8 +1287,6 @@ FlowProducer красиво выглядел на диаграмме, но дв�
 **Почему ошибка:** типозависимые правила живут в `superRefine` полной схемы. `partial()` от них отключает, и `PATCH` молча пишет мусор: ЮЛ получает СНИЛС, физлицо — КПП. Ошибок нет, расхождения обнаружатся через месяцы. Нужна одна функция правил на create и update, проверка эффективного значения (`dto.type ?? current.type`) и `null` как явного сброса.
 
 ---
-
-## 12. Антипаттерны
 
 ### «maxRetriesPerRequest без null»
 
@@ -1287,11 +1312,11 @@ FlowProducer красиво выглядел на диаграмме, но дв�
 
 ---
 
-### «pg-boss без { tx: client } для критических операций»
+### «pg-boss: постановка задачи вне транзакции для критических операций»
 
 **Выглядит правильно:** `boss.send()` вне транзакции проще.
 
-**Почему ошибка:** если бизнес-данные записаны а задача не попала в очередь (сбой между двумя операциями) — данные есть, обработки нет. Phantom record. Для финансовых и критических операций `{ tx: client }` — единственная корректная реализация exactly-once.
+**Почему ошибка:** если бизнес-данные записаны а задача не попала в очередь (сбой между двумя операциями) — данные есть, обработки нет. Phantom record. Для финансовых и критических операций задача пишется в той же транзакции через db-адаптер БД (`new PgBoss({ db })`, адаптер той же транзакции; прямого `{ tx }` нет) — единственная корректная реализация exactly-once.
 
 ---
 
@@ -1343,7 +1368,7 @@ FlowProducer красиво выглядел на диаграмме, но дв�
 > «Сделай очередь для обработки PDF»
 
 Хорошая формулировка:
-> «Реализуй TypeScript модуль `pdf-queue.ts`. Экспортировать: `pdfQueue: Queue<PdfJobData, PdfJobResult>` (BullMQ 6.3.11, connection из env REDIS_HOST/REDIS_PORT), `pdfWorker: Worker` (concurrency=4, limiter max=20/1000ms), `dlqQueue: Queue`. Тип `PdfJobData`: `{documentId: string, pdfPath: string, priority: 1|10|50}`. Тип `PdfJobResult`: `{pageCount: number, textLength: number, durationMs: number}`. defaultJobOptions: attempts=3, exponential backoff delay=2000, removeOnComplete count=500, removeOnFail count=2000. При исчерпании попыток (attemptsMade >= attempts) — копировать в dlqQueue с полем originalData + error.message. Worker processor — заглушка: return {pageCount: 0, textLength: 0, durationMs: 0}. Graceful shutdown через SIGTERM: worker.close() с таймаутом 30s.»
+> «Реализуй TypeScript модуль `pdf-queue.ts`. Экспортировать: `pdfQueue: Queue<PdfJobData, PdfJobResult>` (BullMQ 6.7.13, connection из env REDIS_HOST/REDIS_PORT), `pdfWorker: Worker` (concurrency=4, limiter max=20/1000ms), `dlqQueue: Queue`. Тип `PdfJobData`: `{documentId: string, pdfPath: string, priority: 1|10|50}`. Тип `PdfJobResult`: `{pageCount: number, textLength: number, durationMs: number}`. defaultJobOptions: attempts=3, exponential backoff delay=2000, removeOnComplete count=500, removeOnFail count=2000. При исчерпании попыток (attemptsMade >= attempts) — копировать в dlqQueue с полем originalData + error.message. Worker processor — заглушка: return {pageCount: 0, textLength: 0, durationMs: 0}. Graceful shutdown через SIGTERM: worker.close() с таймаутом 30s.»
 
 Формула: полные типы + все параметры BullMQ + DLQ логика + graceful shutdown.
 
@@ -1355,7 +1380,7 @@ FlowProducer красиво выглядел на диаграмме, но дв�
 > «Создай pipeline для обработки документа»
 
 Хорошая формулировка:
-> «Реализуй TypeScript функцию `enqueueDocumentFlow(documentId: string, pdfPath: string): Promise<{flowJobId: string, childJobIds: string[]}>`. Использовать BullMQ 6.3.11 FlowProducer. Структура: родитель `llm-summarize` в очереди `summarize-queue` ждёт трёх children: `extract-text` (очередь `pdf-process`, attempts=3), `render-pages` (очередь `pdf-process`, attempts=3), `extract-meta` (очередь `pdf-meta`, attempts=2). Все children получают `{documentId, pdfPath}` как data. Родитель получает `{documentId}`. Вернуть id родительской задачи и массив id children. FlowProducer создавать как singleton, connection из redisConnectionOptions.»
+> «Реализуй TypeScript функцию `enqueueDocumentFlow(documentId: string, pdfPath: string): Promise<{flowJobId: string, childJobIds: string[]}>`. Использовать BullMQ 6.7.13 FlowProducer. Структура: родитель `llm-summarize` в очереди `summarize-queue` ждёт трёх children: `extract-text` (очередь `pdf-process`, attempts=3), `render-pages` (очередь `pdf-process`, attempts=3), `extract-meta` (очередь `pdf-meta`, attempts=2). Все children получают `{documentId, pdfPath}` как data. Родитель получает `{documentId}`. Вернуть id родительской задачи и массив id children. FlowProducer создавать как singleton, connection из redisConnectionOptions.»
 
 Формула: точная структура дерева + очереди + attempts + возврат всех id.
 
@@ -1367,9 +1392,9 @@ FlowProducer красиво выглядел на диаграмме, но дв�
 > «Добавь задачу в очередь при создании документа»
 
 Хорошая формулировка:
-> «Реализуй TypeScript функцию `createDocumentAndEnqueue(data: {userId: string, pdfBuffer: Buffer, filename: string}): Promise<{documentId: string, jobId: string}>`. Использовать pg-boss 12.35.1 + pg Pool. Алгоритм: 1) BEGIN транзакция через pg client; 2) INSERT в таблицу documents (userId, filename, status='pending') RETURNING id; 3) сохранить PDF в /tmp/{documentId}.pdf; 4) boss.send('process-document', {documentId, pdfPath}, {tx: client}) — та же транзакция; 5) COMMIT. При ошибке — ROLLBACK + удалить временный файл если создан. Вернуть documentId и jobId. boss и pool — синглтоны из внешнего модуля.»
+> «Реализуй TypeScript функцию `createDocumentAndEnqueue(data: {userId: string, pdfBuffer: Buffer, filename: string}): Promise<{documentId: string, jobId: string}>`. Использовать pg-boss 12.41.0 + pg Pool. boss создан как `new PgBoss({ db })`, где db — адаптер БД (Drizzle/Knex/Kysely/Prisma) той же транзакции; прямого `{ tx }` нет, boss.send вызывается без опции tx. Алгоритм: 1) BEGIN транзакция через pg client; 2) INSERT в таблицу documents (userId, filename, status='pending') RETURNING id (id брать как rows[0].id); 3) сохранить PDF в /tmp/{documentId}.pdf; 4) boss.send('process-document', {documentId, pdfPath}) — та же транзакция через db-адаптер; 5) COMMIT. При ошибке — ROLLBACK + удалить временный файл если создан. Вернуть documentId и jobId. boss и pool — синглтоны из внешнего модуля.»
 
-Формула: точный алгоритм с tx + rollback cleanup + file cleanup + синглтоны.
+Формула: точный алгоритм с db-адаптером той же транзакции + rollback cleanup + file cleanup + синглтоны.
 
 ---
 
@@ -1391,7 +1416,7 @@ FlowProducer красиво выглядел на диаграмме, но дв�
 - [ ] При сбое child после всех retry — есть механизм алерта или cleanup
 
 ### pg-boss
-- [ ] Критические задачи создаются через `{ tx: client }` в одной транзакции с данными
+- [ ] Критические задачи создаются в одной транзакции с данными через db-адаптер БД (`new PgBoss({ db })`; прямого `{ tx }` нет)
 - [ ] `boss.stop()` вызывается при shutdown
 
 ### Observability

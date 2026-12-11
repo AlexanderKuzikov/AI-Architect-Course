@@ -21,14 +21,14 @@
 
 ## Актуальные версии
 
-> Октябрь 2026
+> Декабрь 2026
 
 | Метрика / инструмент | Версия / статус |
 | :-- | :-- |
 | LCP порог «хорошо» | **≤ 2.5s** |
 | INP порог «хорошо» | **≤ 200ms** (заменил FID в марте 2024) |
 | CLS порог «хорошо» | **≤ 0.1** |
-| web-vitals (npm) | **6.2** |
+| web-vitals (npm) | **6.2.3** |
 | Chrome User Experience Report (CrUX) | Обновляется ежедневно |
 | LoAF API | **Chromium-only** (Chrome/Edge 123+, FF/Safari нет) |
 | `fetchpriority` | **Baseline** — все браузеры |
