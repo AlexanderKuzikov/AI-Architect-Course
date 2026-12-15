@@ -513,25 +513,24 @@ async function renderWithPdfium(
 
   try {
     const page = doc.getPage(pageNum);
-    const scale = dpi / 72;
+    try {
+      const scale = dpi / 72;
 
-    const width = Math.round(page.width * scale);
-    const height = Math.round(page.height * scale);
+      // 3.x: render() асинхронный; без callback возвращает raw RGBA bitmap в data
+      const image = await page.render({ scale });
 
-    // Рендер в RGBA bitmap
-    const bitmap = page.render({
-      width,
-      height,
-      scale,
-    });
-
-    return bitmap.toUint8ClampedArray(); // raw RGBA
+      return image.data; // Uint8Array raw RGBA; размеры — image.width × image.height
+    } finally {
+      page.close(); // 3.x: render() страницу не закрывает
+    }
   } finally {
     doc.destroy();
     library.destroy();
   }
 }
 ```
+
+В `@hyzyla/pdfium` 3.x `page.render()` возвращает `Promise<{ width, height, originalWidth, originalHeight, data }>`; `page.width`/`page.height` заменены на `page.getOriginalSize()`, а `page.close()` обязателен до `doc.destroy()` для больших документов (хотя `destroy()` закроет оставшиеся открытые страницы).
 
 ### Сравнение подходов
 

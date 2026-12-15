@@ -673,7 +673,7 @@ function parseRetryAfter(header: string | null | undefined): number | null {
 }
 ```
 
-**Практический вывод для архитектора:** Jitter — не опциональная красота. Без jitter все инстанции сервиса retry одновременно после сбоя → новый шторм запросов → новый сбой. `randomize: true` в p-retry или ручной `(Math.random() * 2 - 1) * 0.3 * base` (±30%) — обязателен для любых retry в multi-instance деплоях.
+**Практический вывод для архитектора:** Jitter — не опциональная красота. Без jitter все инстанции сервиса retry одновременно после сбоя → новый шторм запросов → новый сбой. `randomize: true` в p-retry 9 (множитель таймаута 1–2×) или ручной `(Math.random() * 2 - 1) * 0.3 * base` (±30%) — обязателен для любых retry в multi-instance деплоях.
 
 ---
 
@@ -1090,15 +1090,15 @@ const sdk = new NodeSDK({
         req.url === '/health' || req.url === '/metrics',
     }),
     new UndiciInstrumentation({
-      // Добавить атрибуты к spans
-      requestHook: (span, { request }) => {
-        span.setAttribute('http.request.body.size',
-          Buffer.byteLength(request.body?.toString() ?? '')
-        );
+      // requestHook получает (span, request), а не { request }
+      requestHook: (span, request) => {
+        span.setAttribute('http.request.custom_path', request.path);
       },
     }),
   ],
 });
+
+sdk.start();
 ```
 
 ---

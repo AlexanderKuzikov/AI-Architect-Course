@@ -74,6 +74,8 @@ npm install @hyzyla/pdfium sharp
 
 `sharp` — отдельная зависимость для конвертации raw RGBA bitmap в PNG/WebP/JPEG. PDFium отдаёт сырые пиксели, Sharp делает из них файл.
 
+**Что изменилось в 3.x:** минимум Node.js 22; `@hyzyla/pdfium/browser/base64` заменён на `@hyzyla/pdfium/inline`; прямые импорты из `dist/` запрещены; `page.render()` асинхронный и больше не закрывает страницу — вызывайте `page.close()`; `document.pageCount`, `page.width/height`, `getTextRects()` и `getAnnotations()` убраны из обёртки. В браузере `PDFiumLibrary.init()` требует `wasmUrl` или `wasmBinary`; в Node.js WASM находится автоматически.
+
 ### Первичная инициализация: паттерны
 
 ```typescript
@@ -156,49 +158,46 @@ PDFiumLibrary (один на процесс)
     ├── PDFiumDocument (один на PDF файл)
     │       │
     │       ├── PDFiumPage (одна на страницу)
-    │       │       ├── render()
+    │       │       ├── render() → Promise
     │       │       ├── getText()
-    │       │       ├── getTextBox() / getTextRects()
-    │       │       └── getAnnotations()
+    │       │       ├── getOriginalSize()
+    │       │       ├── objects() / getObject(i)
+    │       │       └── close()
     │       │
-    │       ├── pages() → Iterator<PDFiumPage>
+    │       ├── pages() → Generator<PDFiumPage>
     │       ├── getPage(index: number)
+    │       ├── getPageCount()
+    │       ├── getMetaText(tag)
     │       └── destroy()
     │
     └── destroy()
 ```
 
-**Правило:** каждый объект должен быть уничтожен явно. PDFium аллоцирует память в WASM heap — GC JavaScript не управляет этой памятью.
+**Правило:** каждый объект должен быть уничтожен явно. PDFium аллоцирует память в WASM heap — GC JavaScript не управляет этой памятью. В @hyzyla/pdfium 3.x `document.destroy()` закрывает оставшиеся открытые страницы, но `page.close()` освобождает страницу сразу — это важно при обходе больших документов.
 
 ```typescript
 // ❌ Утечка WASM памяти — document не уничтожен при ошибке
 async function leaky(library: PDFiumLibrary, buffer: Buffer): Promise<string> {
   const document = await library.loadDocument(buffer);
   const page = document.getPage(0);
-  const text = page.getText(); // если throws — document не destroy
+  const text = page.getText(); // если throws — ни page.close(), ни document.destroy()
+  page.close();
   document.destroy();
   return text;
 }
 
-// ✅ try/finally гарантирует destroy
+// ✅ try/finally гарантирует close() и destroy()
 async function safe(library: PDFiumLibrary, buffer: Buffer): Promise<string> {
   const document = await library.loadDocument(buffer);
   try {
     const page = document.getPage(0);
-    return page.getText();
+    try {
+      return page.getText();
+    } finally {
+      page.close(); // страница остаётся загруженной до close() или destroy()
+    }
   } finally {
     document.destroy(); // всегда выполнится
-  }
-}
-
-// ✅ Через using (TypeScript 5.2+ / Node.js 20+)
-// Требует [Symbol.dispose] реализации в PDFiumDocument — проверить в версии
-async function modernSafe(library: PDFiumLibrary, buffer: Buffer): Promise<string> {
-  const document = await library.loadDocument(buffer);
-  try {
-    return document.getPage(0).getText();
-  } finally {
-    document.destroy();
   }
 }
 ```
@@ -218,14 +217,18 @@ async function processDocument(pdfPath: string): Promise<void> {
     const document = await library.loadDocument(buffer);
 
     try {
-      console.log(`Страниц: ${document.pageCount}`);
+      console.log(`Страниц: ${document.getPageCount()}`);
 
       for (const page of document.pages()) {
-        console.log(
-          `Страница ${page.number}: ` +
-          `${page.width.toFixed(1)} × ${page.height.toFixed(1)} pt`
-        );
-        // page объекты не требуют явного destroy в iterator паттерне
+        try {
+          const { originalWidth, originalHeight } = page.getOriginalSize();
+          console.log(
+            `Страница ${page.number}: ` +
+            `${originalWidth.toFixed(1)} × ${originalHeight.toFixed(1)} pt`
+          );
+        } finally {
+          page.close();
+        }
       }
     } finally {
       document.destroy();
@@ -280,41 +283,46 @@ async function renderPage(
 
   try {
     const page = document.getPage(pageIndex);
+    try {
+      const { originalWidth, originalHeight } = page.getOriginalSize();
 
-    const image = await page.render({
-      scale,
-      render: async (opts) => {
-        let pipeline = sharp(opts.data, {
-          raw: { width: opts.width, height: opts.height, channels: 4 },
-        });
-
-        // Resize если нужно
-        if (maxDimPx) {
-          pipeline = pipeline.resize(maxDimPx, maxDimPx, {
-            fit: 'inside',
-            withoutEnlargement: true,
+      const image = await page.render({
+        scale,
+        render: async (opts) => {
+          let pipeline = sharp(opts.data, {
+            raw: { width: opts.width, height: opts.height, channels: 4 },
           });
-        }
 
-        switch (format) {
-          case 'png':  return pipeline.png().toBuffer();
-          case 'jpeg': return pipeline.jpeg({ quality }).toBuffer();
-          default:     return pipeline.webp({ quality }).toBuffer();
-        }
-      },
-    });
+          // Resize если нужно
+          if (maxDimPx) {
+            pipeline = pipeline.resize(maxDimPx, maxDimPx, {
+              fit: 'inside',
+              withoutEnlargement: true,
+            });
+          }
 
-    // Получить финальные размеры через Sharp metadata
-    const meta = await sharp(image.data as Buffer).metadata();
+          switch (format) {
+            case 'png':  return pipeline.png().toBuffer();
+            case 'jpeg': return pipeline.jpeg({ quality }).toBuffer();
+            default:     return pipeline.webp({ quality }).toBuffer();
+          }
+        },
+      });
 
-    return {
-      pageNumber: pageIndex + 1,
-      buffer: image.data as Buffer,
-      widthPx: meta.width ?? Math.round(page.width * scale),
-      heightPx: meta.height ?? Math.round(page.height * scale),
-      widthPt: page.width,
-      heightPt: page.height,
-    };
+      // Получить финальные размеры через Sharp metadata
+      const meta = await sharp(image.data as Buffer).metadata();
+
+      return {
+        pageNumber: pageIndex + 1,
+        buffer: image.data as Buffer,
+        widthPx: meta.width ?? image.width,
+        heightPx: meta.height ?? image.height,
+        widthPt: originalWidth,
+        heightPt: originalHeight,
+      };
+    } finally {
+      page.close();
+    }
   } finally {
     document.destroy();
   }
@@ -338,7 +346,7 @@ async function renderAllPages(
 
   // Получить pageCount без рендеринга
   const document = await library.loadDocument(pdfBuffer);
-  const pageCount = document.pageCount;
+  const pageCount = document.getPageCount();
   document.destroy();
 
   const results: RenderedPage[] = [];
@@ -420,12 +428,16 @@ async function extractTextAllPages(
     const results: PageTextResult[] = [];
 
     for (const page of document.pages()) {
-      const text = page.getText();
-      results.push({
-        pageNumber: page.number + 1, // PDFium 0-indexed → 1-indexed
-        text,
-        charCount: text.length,
-      });
+      try {
+        const text = page.getText();
+        results.push({
+          pageNumber: page.number + 1, // PDFium 0-indexed → 1-indexed
+          text,
+          charCount: text.length,
+        });
+      } finally {
+        page.close();
+      }
     }
 
     return results;
@@ -435,46 +447,43 @@ async function extractTextAllPages(
 }
 ```
 
-### Text с координатами (bounding boxes)
+### Текстовые объекты страницы и координаты
 
 ```typescript
-interface TextRect {
+interface TextObjectResult {
+  pageNumber: number;
   text: string;
-  x: number;      // pt от левого края страницы
-  y: number;      // pt от верхнего края страницы (конвертировано)
-  width: number;
-  height: number;
 }
 
-async function extractTextRects(
+async function extractTextObjects(
   library: PDFiumLibrary,
   pdfBuffer: Buffer,
   pageIndex: number = 0
-): Promise<TextRect[]> {
+): Promise<TextObjectResult[]> {
   const document = await library.loadDocument(pdfBuffer);
 
   try {
     const page = document.getPage(pageIndex);
-    const pageHeight = page.height;
-
-    // getTextRects возвращает bounding boxes для каждого слова/токена
-    const rects = page.getTextRects();
-
-    return rects
-      .filter(rect => rect.text.trim().length > 0)
-      .map(rect => ({
-        text: rect.text,
-        x: rect.left,
-        // ✅ PDFium Y от низа страницы → конвертируем к Y от верха
-        y: pageHeight - rect.top,
-        width: rect.right - rect.left,
-        height: rect.top - rect.bottom,
-      }));
+    try {
+      const results: TextObjectResult[] = [];
+      // objects() — генератор по объектам страницы: text, path, image, shading, form
+      for (const obj of page.objects()) {
+        if (obj.type !== 'text') continue;
+        const text = obj.getText();
+        if (!text.trim()) continue;
+        results.push({ pageNumber: pageIndex + 1, text });
+      }
+      return results;
+    } finally {
+      page.close();
+    }
   } finally {
     document.destroy();
   }
 }
 ```
+
+**Граница возможностей 3.x:** обёртка `@hyzyla/pdfium` не отдаёт координаты текста — методов `getTextRects()` / `getTextBox()` / `getAnnotations()` нет. `page.objects()` даёт текстовые объекты (обычно слово или строка) без bbox. Для layout analysis и точных координат берите PDF.js (`getTextContent` с `transform`) или другой инструмент; не выдумывайте координаты из порядка объектов.
 
 ### Сравнение text extraction: PDFium vs PDF.js
 
@@ -499,7 +508,11 @@ async function robustExtract(
   try {
     let text = '';
     for (const page of document.pages()) {
-      text += page.getText() + '\n\n';
+      try {
+        text += page.getText() + '\n\n';
+      } finally {
+        page.close();
+      }
     }
 
     // Диагностика: много Private Use Area символов = битый ToUnicode
@@ -629,30 +642,34 @@ parentPort?.on('message', async (msg) => {
 
         try {
           const page = document.getPage(pageIndex);
-          const image = await page.render({
-            scale,
-            render: async (opts) => {
-              let pipeline = sharp(opts.data, {
-                raw: { width: opts.width, height: opts.height, channels: 4 },
-              });
-              if (maxDimPx) {
-                pipeline = pipeline.resize(maxDimPx, maxDimPx, {
-                  fit: 'inside',
-                  withoutEnlargement: true,
+          try {
+            const image = await page.render({
+              scale,
+              render: async (opts) => {
+                let pipeline = sharp(opts.data, {
+                  raw: { width: opts.width, height: opts.height, channels: 4 },
                 });
-              }
-              return format === 'png'
-                ? pipeline.png().toBuffer()
-                : pipeline.webp({ quality }).toBuffer();
-            },
-          });
+                if (maxDimPx) {
+                  pipeline = pipeline.resize(maxDimPx, maxDimPx, {
+                    fit: 'inside',
+                    withoutEnlargement: true,
+                  });
+                }
+                return format === 'png'
+                  ? pipeline.png().toBuffer()
+                  : pipeline.webp({ quality }).toBuffer();
+              },
+            });
 
-          // Передать результат через transferList для zero-copy
-          const buffer = image.data as Buffer;
-          parentPort?.postMessage(
-            { id, type: 'result', data: buffer },
-            [buffer.buffer]
-          );
+            // Передать результат через transferList для zero-copy
+            const buffer = image.data as Buffer;
+            parentPort?.postMessage(
+              { id, type: 'result', data: buffer },
+              [buffer.buffer]
+            );
+          } finally {
+            page.close();
+          }
         } finally {
           document.destroy();
         }
@@ -665,7 +682,11 @@ parentPort?.on('message', async (msg) => {
         try {
           const pages: string[] = [];
           for (const page of document.pages()) {
-            pages.push(page.getText());
+            try {
+              pages.push(page.getText());
+            } finally {
+              page.close();
+            }
           }
           parentPort?.postMessage({ id, type: 'result', data: pages });
         } finally {
@@ -797,7 +818,8 @@ PDFiumLibrary.init()  → ~20–30 МБ WASM heap (движок + шрифты)
 library.loadDocument() → +N МБ на документ (весь PDF в WASM heap)
 page.render()         → +widthPx × heightPx × 4 байта RGBA bitmap
                           A4 @ 200dpi = 1240×1754 = ~8.7 МБ
-document.destroy()    → освобождает память документа
+page.close()          → освобождает страницу и её text page
+document.destroy()    → освобождает документ и оставшиеся открытые страницы
 ```
 
 ```typescript
@@ -880,8 +902,13 @@ async function analyzePageSizes(
   try {
     const sizes = new Map<string, number>();
     for (const page of document.pages()) {
-      const key = `${page.width.toFixed(0)}×${page.height.toFixed(0)}`;
-      sizes.set(key, (sizes.get(key) ?? 0) + 1);
+      try {
+        const { originalWidth, originalHeight } = page.getOriginalSize();
+        const key = `${originalWidth.toFixed(0)}×${originalHeight.toFixed(0)}`;
+        sizes.set(key, (sizes.get(key) ?? 0) + 1);
+      } finally {
+        page.close();
+      }
     }
     // ✅ Адаптировать рендеринг под каждую страницу индивидуально
     for (const [size, count] of sizes) {
@@ -940,7 +967,7 @@ async function processLargeDocumentInChunks(
 ): Promise<string[]> {
   // Сначала получить pageCount
   const docForCount = await library.loadDocument(pdfBuffer);
-  const pageCount = docForCount.pageCount;
+  const pageCount = docForCount.getPageCount();
   docForCount.destroy();
 
   const allTexts: string[] = [];
@@ -952,7 +979,12 @@ async function processLargeDocumentInChunks(
     try {
       const end = Math.min(start + chunkSize, pageCount);
       for (let i = start; i < end; i++) {
-        allTexts.push(document.getPage(i).getText());
+        const page = document.getPage(i);
+        try {
+          allTexts.push(page.getText());
+        } finally {
+          page.close();
+        }
       }
     } finally {
       document.destroy(); // ✅ освобождаем WASM heap после каждого chunk
@@ -965,7 +997,7 @@ async function processLargeDocumentInChunks(
 
 ### Граничные случаи — где ломается
 
-**WASM linear memory exhausted.** При обработке очень большого PDF (>100MB) или нескольких параллельных документов — WASM heap может исчерпаться. Симптом: `RuntimeError: memory access out of bounds`. Решение: уменьшить параллелизм и число страниц в работе, вызывать `destroy()` после документа; `--max-old-space-size` здесь не поможет — это лимит JS heap V8, а не линейной памяти WASM.
+**WASM linear memory exhausted.** При обработке очень большого PDF (>100MB) или нескольких параллельных документов — WASM heap может исчерпаться. Симптом: `RuntimeError: memory access out of bounds`. Решение: уменьшить параллелизм и число страниц в работе, вызывать `page.close()` после страницы и `destroy()` после документа; `--max-old-space-size` здесь не поможет — это лимит JS heap V8, а не линейной памяти WASM.
 
 **Sharp + RGBA channels mismatch.** PDFium отдаёт 4 канала (RGBA). Sharp ожидает явно `channels: 4`. Если передать raw bitmap без указания каналов — Sharp неправильно интерпретирует данные.
 
@@ -1061,11 +1093,11 @@ Text extraction: PDFium.getText() + PUA-диагностика
 
 ---
 
-### «Не вызывать document.destroy()»
+### «Не вызывать document.destroy() и page.close()»
 
 **Выглядит правильно:** JS GC сам освободит.
 
-**Почему ошибка:** GC управляет JS heap. WASM linear memory — отдельная область. `PDFiumDocument` в JS heap = маленький объект-обёртка. Реальная память документа в WASM не освобождается без явного `destroy()`. Утечка видна только в WASM heap profiler, не в стандартном Node.js мониторинге.
+**Почему ошибка:** GC управляет JS heap. WASM linear memory — отдельная область. `PDFiumDocument` в JS heap = маленький объект-обёртка. Реальная память документа и страниц в WASM не освобождается без явных `page.close()` и `document.destroy()`. В 3.x `page.render()` больше не закрывает страницу сам. Утечка видна только в WASM heap profiler, не в стандартном Node.js мониторинге.
 
 ---
 
@@ -1104,7 +1136,7 @@ worker.postMessage({ type: 'render', data: bitmap }, [bitmap.buffer]);
 ## Anti-checklist ☠️
 
 - [ ] Инициализировать PDFiumLibrary на каждый запрос — 10 MB WASM + ~500ms cold start
-- [ ] Не вызывать document.destroy() — WASM heap не освобождается GC
+- [ ] Не вызывать document.destroy() и page.close() — WASM heap не освобождается GC, а render() в 3.x не закрывает страницу сам
 - [ ] Рендерить в main thread без Worker — блокирует event loop на 100-500ms
 - [ ] Передавать Buffer через postMessage без transferList — 8 MB копирование на каждый рендер
 - [ ] Игнорировать холодный старт в Serverless — 1.5s до первого ответа
@@ -1118,7 +1150,7 @@ worker.postMessage({ type: 'render', data: bitmap }, [bitmap.buffer]);
 > «Сделай рендеринг PDF через PDFium»
 
 Хорошая формулировка:
-> «Реализуй TypeScript класс `PdfRenderService` с методами: `init(): Promise<void>` (инициализация singleton PDFiumLibrary из @hyzyla/pdfium 3.0.1 + Worker pool из 2 воркеров), `renderPage(pdfBuffer: Buffer, pageIndex: number, opts: {dpi: number, format: 'webp'|'png', maxDimPx: number}): Promise<Buffer>` (рендер через Worker, zero-copy transfer), `destroy(): Promise<void>`. Рендер-функция: Sharp 0.35.6, raw RGBA 4 channels, resize fit:inside withoutEnlargement. При ошибке Worker — логировать и перезапускать воркер. Экспортировать singleton экземпляр.»
+> «Реализуй TypeScript класс `PdfRenderService` с методами: `init(): Promise<void>` (инициализация singleton PDFiumLibrary из @hyzyla/pdfium 3.0.1 + Worker pool из 2 воркеров), `renderPage(pdfBuffer: Buffer, pageIndex: number, opts: {dpi: number, format: 'webp'|'png', maxDimPx: number}): Promise<Buffer>` (рендер через Worker, zero-copy transfer; `page.close()` в finally, `document.destroy()` в finally, размеры страницы — через `page.getOriginalSize()`), `destroy(): Promise<void>`. Рендер-функция: Sharp 0.35.6, raw RGBA 4 channels, resize fit:inside withoutEnlargement. При ошибке Worker — логировать и перезапускать воркер. Экспортировать singleton экземпляр.»
 
 Формула: версии + Worker + zero-copy + error recovery + singleton.
 
@@ -1130,7 +1162,7 @@ worker.postMessage({ type: 'render', data: bitmap }, [bitmap.buffer]);
 > «Извлеки текст из PDF через PDFium»
 
 Хорошая формулировка:
-> «Реализуй TypeScript функцию `extractPdfText(library: PDFiumLibrary, buffer: Buffer): Promise<ExtractResult>`. Тип `ExtractResult`: `{ pages: {num: number, text: string}[], encoding: 'ok'|'broken'|'empty', totalChars: number }`. Логика encoding detection: если >5% символов в диапазоне U+E000–U+F8FF (Private Use Area) → 'broken'. Если totalChars < 10 × pageCount → 'empty'. Иначе → 'ok'. При broken или empty — не выбрасывать ошибку, возвращать результат с соответствующим статусом. Обязательно document.destroy() в finally.»
+> «Реализуй TypeScript функцию `extractPdfText(library: PDFiumLibrary, buffer: Buffer): Promise<ExtractResult>`. Тип `ExtractResult`: `{ pages: {num: number, text: string}[], encoding: 'ok'|'broken'|'empty', totalChars: number }`. Логика encoding detection: если >5% символов в диапазоне U+E000–U+F8FF (Private Use Area) → 'broken'. Если totalChars < 10 × pageCount → 'empty'. Иначе → 'ok'. При broken или empty — не выбрасывать ошибку, возвращать результат с соответствующим статусом. Обязательно `page.close()` после каждой страницы и `document.destroy()` в finally; число страниц — `document.getPageCount()`.»
 
 Формула: тип возврата + PUA диагностика + статус без исключения + memory cleanup.
 
@@ -1142,7 +1174,7 @@ worker.postMessage({ type: 'render', data: bitmap }, [bitmap.buffer]);
 > «Обработай несколько PDF»
 
 Хорошая формулировка:
-> «Реализуй TypeScript функцию `batchRenderPdfs(inputs: {id: string, buffer: Buffer}[], opts: {dpi: number, format: 'webp'|'png', concurrency: number}): AsyncGenerator<{id: string, pageIndex: number, image: Buffer}|{id: string, error: string}>`. Использовать @hyzyla/pdfium singleton library. Concurrency: не более opts.concurrency документов одновременно. Каждая страница — отдельный yield. Ошибка одного документа не прерывает обработку остальных — yield error объект. document.destroy() после каждого документа независимо от ошибок.»
+> «Реализуй TypeScript функцию `batchRenderPdfs(inputs: {id: string, buffer: Buffer}[], opts: {dpi: number, format: 'webp'|'png', concurrency: number}): AsyncGenerator<{id: string, pageIndex: number, image: Buffer}|{id: string, error: string}>`. Использовать @hyzyla/pdfium singleton library. Concurrency: не более opts.concurrency документов одновременно. Каждая страница — отдельный yield; после страницы `page.close()`, после документа `document.destroy()` независимо от ошибок; число страниц — `document.getPageCount()`. Ошибка одного документа не прерывает обработку остальных — yield error объект.»
 
 Формула: AsyncGenerator + concurrency control + partial failure handling + cleanup.
 
@@ -1153,6 +1185,8 @@ worker.postMessage({ type: 'render', data: bitmap }, [bitmap.buffer]);
 ### Инициализация и lifecycle
 - [ ] `PDFiumLibrary.init()` вызывается один раз — singleton или Worker init
 - [ ] `document.destroy()` в `finally` блоке — без исключений
+- [ ] `page.close()` в `finally` после работы со страницей (особенно в обходе больших PDF)
+- [ ] API 3.x: `getPageCount()`, `getOriginalSize()`, асинхронный `page.render()`; координат текста в обёртке нет
 - [ ] Cold start учтён: eager init при старте сервера если SLA < 1s
 - [ ] При Serverless — Provisioned Concurrency или альтернатива
 

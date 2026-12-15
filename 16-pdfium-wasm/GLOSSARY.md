@@ -34,7 +34,7 @@ TypeScript/JavaScript генератор возвращающий значени
 ## D
 
 **destroy()**
-Метод явного освобождения ресурсов PDFium объектов: `library.destroy()` и `document.destroy()`. WASM linear memory не управляется JavaScript GC — без явного вызова память не освобождается. Вызывать в `finally` блоке без исключений.
+Метод явного освобождения ресурсов PDFium объектов: `library.destroy()`, `document.destroy()` и `page.close()` для страниц. WASM linear memory не управляется JavaScript GC — без явного вызова память не освобождается. В 3.x `document.destroy()` закрывает оставшиеся открытые страницы, `page.render()` страницу не закрывает. Вызывать в `finally` блоке без исключений.
 
 ---
 
@@ -48,13 +48,23 @@ TypeScript/JavaScript генератор возвращающий значени
 
 ---
 
+## G
+
+**getPageCount()**
+Метод `PDFiumDocument.getPageCount()` — число страниц документа. Доступно сразу после `loadDocument` без рендеринга. В 3.x свойства `document.pageCount` нет. Используется для планирования batch обработки без полного чтения документа.
+
+**getOriginalSize()**
+Метод `PDFiumPage.getOriginalSize()` возвращает `{ originalWidth, originalHeight }` в точках (1/72 дюйма). В 3.x свойств `page.width` / `page.height` нет. Размер отрендеренного изображения возвращает `page.render()` в полях `width` и `height`.
+
+---
+
 ## L
 
 **Lazy init**
 Стратегия инициализации: `PDFiumLibrary.init()` откладывается до первого реального запроса. Реализуется через кэширование Promise: повторные вызовы получают тот же Promise без повторной инициализации. Первый запрос ощущает cold start.
 
 **loadDocument()**
-Метод PDFiumLibrary загружающий PDF из Buffer в WASM heap. Синхронная операция с WASM. Память выделяется в WASM linear memory пропорционально размеру PDF. Требует парного `destroy()`. Опциональный второй аргумент — пароль для зашифрованных PDF.
+Метод PDFiumLibrary, асинхронно загружающий PDF из Buffer в WASM heap и возвращающий `Promise<PDFiumDocument>`. Память выделяется в WASM linear memory пропорционально размеру PDF. Требует парного `document.destroy()`. Опциональный второй аргумент — пароль для зашифрованных PDF.
 
 ---
 
@@ -67,23 +77,23 @@ WASM RuntimeError возникающий при исчерпании WASM linear
 
 ## P
 
-**page.render()**
-Метод PDFium рендеринга страницы в raw RGBA bitmap. Принимает `scale` и `render` callback. Callback получает `{ data: Uint8Array, width: number, height: number }` — используется для передачи в Sharp. Возвращает то что вернул callback.
+**page.close()**
+Метод `PDFiumPage`, освобождающий страницу и её текстовые данные в WASM heap. В 3.x `page.render()` больше не закрывает страницу; закрывайте её в `finally` после работы. Повторный `close()` безопасен. `document.destroy()` закроет оставшиеся открытые страницы, но при обходе больших документов закрывайте каждую страницу сразу.
 
-**pageCount**
-Свойство `PDFiumDocument.pageCount` — число страниц документа. Доступно сразу после `loadDocument` без рендеринга. Используется для планирования batch обработки без полного чтения документа.
+**page.render()**
+Асинхронный метод `PDFiumPage.render(options?)` — возвращает `Promise<{ width, height, originalWidth, originalHeight, data }>`. Опции: `scale`, `width`, `height`, `render` (`"bitmap"` по умолчанию или callback), `colorSpace` (`"RGBA"` по умолчанию или `"Gray"`), `renderFormFields`, `transparent`. Callback получает `{ data: Uint8Array, width, height }` — используется для передачи в Sharp; без callback `data` содержит raw RGBA bitmap. Страницу не закрывает — нужен `page.close()`.
 
 **PDFium**
 PDF rendering engine из Chromium (Google). Используется в Chrome, Chromium, Android. WASM-порт обеспечивает Chrome-grade рендеринг в Node.js и браузере без нативных зависимостей.
 
 **PDFiumDocument**
-Объект представляющий загруженный PDF документ в WASM heap. Свойства: `pageCount`, `pages()` (iterator). Методы: `getPage(index)`, `destroy()`. Жёстко привязан к `PDFiumLibrary` создавшей его.
+Объект представляющий загруженный PDF документ в WASM heap. Методы: `getPageCount()`, `getPage(index)`, `pages()` (генератор), `getMetaText(tag)`, `destroy()`. Свойства `pageCount` в 3.x нет. Жёстко привязан к `PDFiumLibrary`, создавшей его.
 
 **PDFiumLibrary**
 Singleton объект инициализирующий WASM движок PDFium. Создаётся через `PDFiumLibrary.init()`. Один экземпляр на процесс или Worker thread. Должен быть уничтожен через `destroy()` при завершении процесса.
 
 **PDFiumPage**
-Объект страницы PDF. Свойства: `width`, `height` (в pt), `number` (0-indexed). Методы: `render()`, `getText()`, `getTextRects()`. При итерации через `document.pages()` — явный `destroy()` не требуется.
+Объект страницы PDF. Свойства: `number` (0-indexed). Методы: `render()`, `getText()`, `getOriginalSize()`, `objects()`, `getObject(i)`, `close()`. Свойств `width`/`height` и методов `getTextRects()`/`getAnnotations()` в обёртке 3.x нет.
 
 **Provisioned Concurrency**
 AWS Lambda функция: предварительно инициализированные экземпляры всегда готовы к обработке запросов. Устраняет cold start. Используется для Lambda с PDFium WASM где cold start >500ms недопустим по SLA.
@@ -100,7 +110,7 @@ AWS Lambda функция: предварительно инициализиро
 ## S
 
 **scale**
-Коэффициент масштабирования при вызове `page.render({ scale })`. Итоговый размер изображения: `Math.round(page.width * scale) × Math.round(page.height * scale)` пикселей. `scale = dpi / 72` для достижения нужного DPI.
+Коэффициент масштабирования при вызове `page.render({ scale })`. Итоговый размер изображения считается от `getOriginalSize()`: `Math.floor(originalWidth * scale) × Math.floor(originalHeight * scale)` пикселей. `scale = dpi / 72` для достижения нужного DPI.
 
 **Sharp**
 Node.js библиотека высокопроизводительной обработки изображений на основе libvips. Используется для конвертации raw RGBA bitmap из PDFium в PNG/WebP/JPEG и resize. Версия 0.35.6 актуальна на декабрь 2026.

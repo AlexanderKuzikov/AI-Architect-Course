@@ -29,7 +29,7 @@
 | Node.js Active LTS | 26.x (24.x с 20.10.2026 в maintenance) | декабрь 2026 |
 | BullMQ | 6.x (практика на 6.7.13) | декабрь 2026 |
 | ioredis | 6.x (RESP3 по умолчанию) | декабрь 2026 |
-| pg-boss | 12.41.0 | декабрь 2026 |
+| pg-boss | 12.42.1 | декабрь 2026 |
 | Redis | 8.x | декабрь 2026 |
 | PostgreSQL | 19.x (18.7 поддерживается до 2030) | декабрь 2026 |
 | @bull-board/express | 9.x | декабрь 2026 |
@@ -67,7 +67,7 @@ Exactly-once эффект = at-least-once + идемпотентный обра�
 | Гарантия | At-least-once | At-least-once (SKIP LOCKED) + идемпотентный обработчик |
 | Дополнительная инфра | ✅ Нужен Redis | ❌ Уже есть Postgres |
 | Производительность | ✅ 10K–100K job/s | ~1K–5K job/s |
-| FlowProducer / DAG | ✅ Нативно | ❌ Вручную |
+| FlowProducer / DAG | ✅ Нативно (FlowProducer) | ✅ `flow()` + зависимости |
 | Cron scheduling | ✅ | ✅ |
 | Transactional enqueue | ❌ | ✅ |
 | Observability | ✅ Bull Board + OTel | SQL queries |
@@ -75,13 +75,13 @@ Exactly-once эффект = at-least-once + идемпотентный обра�
 
 **Правило:**
 ```
-Высокий throughput + DAG + нужен отдельный Redis → BullMQ
-Уже есть Postgres + exactly-once + нет Redis → pg-boss
+Высокий throughput (10K–100K job/s) + сложный DAG + готовый Redis → BullMQ
+Уже есть Postgres + атомарная постановка в транзакции с БД + нет Redis → pg-boss
 Финансовые операции + enqueue в транзакции → pg-boss
 AI document pipeline + parallel processing → BullMQ
 ```
 
-**Практический вывод для архитектора:** pg-boss — недооценённый выбор. Если в стеке уже есть Postgres (а он обычно есть) — добавлять Redis только ради очереди не всегда оправдано. BullMQ оправдан когда нужен FlowProducer, высокий throughput или Redis уже в стеке.
+**Практический вывод для архитектора:** pg-boss — недооценённый выбор. Если в стеке уже есть Postgres (а он обычно есть) — добавлять Redis только ради очереди не всегда оправдано. BullMQ оправдан когда нужен высокий throughput, сложный DAG со своим UI или Redis уже в стеке.
 
 ---
 
@@ -788,18 +788,28 @@ await boss.start();
 
 ### Transactional enqueue: главное преимущество
 
+В pg-boss 12.42 операции `send()`, `insert()`, `fetch()`, `complete()` принимают **per-call** опцию `db` — адаптер с одним методом `executeSql(text, values)`. Это не опция конструктора: `new PgBoss({ db })` подменяет пул соединений pg-boss целиком и к транзакции приложения отношения не имеет.
+
+Для ORM есть официальные адаптеры `fromKnex(trx)`, `fromKysely(trx)`, `fromDrizzle(tx, sql)` и `fromPrisma(tx)` — они тоже передаются в `{ db }` конкретного вызова. В курсе выбран вариант без ORM: пример ниже уже на `pg Pool`, поэтому адаптер — три строки поверх checked-out клиента.
+
 ```typescript
-import { PgBoss } from 'pg-boss';
+import { PgBoss, type Db } from 'pg-boss';
 import { Pool } from 'pg';
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
-// db — адаптер БД (pg-boss 12: Drizzle/Knex/Kysely/Prisma), прямого { tx } нет.
-// Транзакционная постановка достигается только если db-адаптер разделяет
-// транзакцию с бизнес-записью ниже (адаптер строится на том же соединении).
-const boss = new PgBoss({ db });
+const boss = new PgBoss({ connectionString: process.env.DATABASE_URL });
 
-// ✅ Задача создаётся в той же транзакции что и бизнес-данные
-// Если транзакция откатится — задача тоже откатится
+// На старте приложения: схема, очередь и воркер (см. ниже)
+await boss.start();
+await boss.createQueue('send-order-confirmation', {
+  deleteAfterSeconds: 60 * 60 * 24 * 7,
+  retryLimit: 3,
+  retryBackoff: true,
+  expireInSeconds: 60,
+});
+
+// ✅ Задача создаётся в той же транзакции, что и бизнес-данные.
+// Если транзакция откатится — задача тоже откатится.
 async function createOrderAndEnqueue(
   orderData: OrderData
 ): Promise<string> {
@@ -814,11 +824,21 @@ async function createOrderAndEnqueue(
     );
     const orderId = rows[0].id;
 
-    // 2. Поставить задачу в ТОЙ ЖЕ транзакции
-    // Задача появится в очереди ТОЛЬКО если транзакция закоммитится.
-    // SendOptions опции tx не содержит: boss.send вызывается без неё,
-    // транзакционность обеспечивает db-адаптер из заголовка примера.
-    await boss.send('send-order-confirmation', { orderId });
+    // 2. Адаптер pg-boss поверх ЭТОГО ЖЕ client: SQL уходит в открытой транзакции
+    const txDb: Db = {
+      async executeSql(text, values) {
+        const result = await client.query(text, values ?? []);
+        return { rows: result.rows };
+      },
+    };
+
+    // 3. Поставить задачу в той же транзакции через per-call { db }
+    const jobId = await boss.send(
+      'send-order-confirmation',
+      { orderId },
+      { db: txDb },
+    );
+    if (!jobId) throw new Error('pg-boss не вернул jobId');
 
     await client.query('COMMIT');
     return orderId;
@@ -830,6 +850,8 @@ async function createOrderAndEnqueue(
   }
 }
 ```
+
+Для Drizzle тот же вызов выглядит как `boss.send('send-order-confirmation', { orderId }, { db: fromDrizzle(tx, sql) })`; для Knex — `fromKnex(trx)`. В конструктор `new PgBoss({ ... })` адаптер транзакции не передаётся. `fromKysely` и `fromPrisma` нельзя ставить в конструктор при `migrate: true` или `supervise: true` (оба включены по умолчанию): их драйверы не переносят multi-statement SQL pg-boss при старте.
 
 ### Worker в pg-boss
 
@@ -881,6 +903,13 @@ await boss.schedule(
   '0 9 * * *',    // каждый день в 09:00
   { reportType: 'daily' }
 );
+
+// DAG в pg-boss: зависимости между задачами через flow()
+const flowIds = await boss.flow([
+  { ref: 'extract', name: 'pdf-extract', data: { documentId } },
+  { ref: 'summarize', name: 'llm-summarize', data: { documentId }, dependsOn: ['extract'] },
+]);
+// flowIds — словарь { ref: jobId }; очередь-зависимость стартует после завершения родителя
 ```
 
 ### Мониторинг через SQL
@@ -1091,7 +1120,7 @@ const sdk = new NodeSDK({
   }),
 });
 
-await sdk.start();
+sdk.start();
 
 // bullmq-otel 2.x: класс BullMQOtel реализует telemetry-интерфейс BullMQ
 // и передаётся опцией telemetry в Queue/Worker, а не в NodeSDK.instrumentations
@@ -1316,7 +1345,7 @@ FlowProducer красиво выглядел на диаграмме, но дв�
 
 **Выглядит правильно:** `boss.send()` вне транзакции проще.
 
-**Почему ошибка:** если бизнес-данные записаны, а задача не попала в очередь (сбой между двумя операциями) — данные есть, обработки нет. Phantom record. Для финансовых и критических операций задача пишется в той же транзакции через db-адаптер БД (`new PgBoss({ db })`, адаптер той же транзакции; прямого `{ tx }` нет). Это даёт атомарную постановку, но не exactly-once выполнения: доставка остаётся at-least-once, поэтому обработчик обязан быть идемпотентным по ключу.
+**Почему ошибка:** если бизнес-данные записаны, а задача не попала в очередь (сбой между двумя операциями) — данные есть, обработки нет. Phantom record. Для финансовых и критических операций задача пишется в той же транзакции через per-call адаптер (`boss.send('queue', data, { db: fromKnex(trx) })` или свой `Db` с `executeSql` поверх checked-out `pg` client). `new PgBoss({ db })` для этого не подходит: он подменяет пул соединений pg-boss, а не привязывается к транзакции. Это даёт атомарную постановку, но не exactly-once выполнения: доставка остаётся at-least-once, поэтому обработчик обязан быть идемпотентным по ключу.
 
 ---
 
@@ -1392,9 +1421,9 @@ FlowProducer красиво выглядел на диаграмме, но дв�
 > «Добавь задачу в очередь при создании документа»
 
 Хорошая формулировка:
-> «Реализуй TypeScript функцию `createDocumentAndEnqueue(data: {userId: string, pdfBuffer: Buffer, filename: string}): Promise<{documentId: string, jobId: string}>`. Использовать pg-boss 12.41.0 + pg Pool. boss создан как `new PgBoss({ db })`, где db — адаптер БД (Drizzle/Knex/Kysely/Prisma) той же транзакции; прямого `{ tx }` нет, boss.send вызывается без опции tx. Алгоритм: 1) BEGIN транзакция через pg client; 2) INSERT в таблицу documents (userId, filename, status='pending') RETURNING id (id брать как rows[0].id); 3) сохранить PDF в /tmp/{documentId}.pdf; 4) boss.send('process-document', {documentId, pdfPath}) — та же транзакция через db-адаптер; 5) COMMIT. При ошибке — ROLLBACK + удалить временный файл если создан. Вернуть documentId и jobId. boss и pool — синглтоны из внешнего модуля.»
+> «Реализуй TypeScript функцию `createDocumentAndEnqueue(data: {userId: string, pdfBuffer: Buffer, filename: string}): Promise<{documentId: string, jobId: string}>`. Использовать pg-boss 12.42.1 + pg Pool. boss — синглтон `new PgBoss({ connectionString })`; транзакционная постановка — per-call опция `{ db }` с адаптером `Db` (`{ executeSql }` поверх checked-out client) либо официальным `fromKnex`/`fromKysely`/`fromDrizzle`/`fromPrisma` в ORM-проекте; в конструктор `db` для транзакции не передавать, прямого `{ tx }` нет. Алгоритм: 1) BEGIN через pg client; 2) INSERT в таблицу documents (userId, filename, status='pending') RETURNING id (id брать как rows[0].id); 3) сохранить PDF в /tmp/{documentId}.pdf; 4) `const jobId = await boss.send('process-document', {documentId, pdfPath}, { db: txDb })`, проверить `jobId !== null`; 5) COMMIT. При ошибке — ROLLBACK + удалить временный файл если создан. Вернуть documentId и jobId. boss и pool — синглтоны из внешнего модуля.»
 
-Формула: точный алгоритм с db-адаптером той же транзакции + rollback cleanup + file cleanup + синглтоны.
+Формула: точный алгоритм с per-call db-адаптером той же транзакции + rollback cleanup + file cleanup + синглтоны.
 
 ---
 
@@ -1416,7 +1445,7 @@ FlowProducer красиво выглядел на диаграмме, но дв�
 - [ ] При сбое child после всех retry — есть механизм алерта или cleanup
 
 ### pg-boss
-- [ ] Критические задачи создаются в одной транзакции с данными через db-адаптер БД (`new PgBoss({ db })`; прямого `{ tx }` нет)
+- [ ] Критические задачи создаются в одной транзакции с данными через per-call `{ db: adapter }` (`Db.executeSql` или `fromKnex`/`fromDrizzle`/`fromKysely`/`fromPrisma`); `new PgBoss({ db })` — это подмена пула, не транзакция
 - [ ] `boss.stop()` вызывается при shutdown
 
 ### Observability

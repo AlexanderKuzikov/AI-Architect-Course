@@ -519,7 +519,7 @@ HTTP заголовок: хэш или версия ресурса. Исполь
 Детерминированная метрика: 1.0 если predicted == expected (после strip()), иначе 0.0. Применима только когда ожидаемый вывод однозначен. Не требует LLM-вызовов. Основа Tier 1 evaluation — запускается на каждый коммит.
 
 **exactly-once** ([Модуль 18](./18-task-queues/README.md))
-Гарантия доставки: задача выполнится ровно один раз. Требует транзакционной атомарности между созданием задачи и бизнес-операцией. Реализуется через pg-boss с `{ tx: client }`. Redis-based очереди не поддерживают exactly-once нативно.
+Строгая гарантия «задача выполнится ровно один раз». У pg-boss её нет: транзакционная постановка через per-call `{ db: adapter }` (`executeSql` или `fromKnex`/`fromKysely`/`fromDrizzle`/`fromPrisma`) делает атомарной связь бизнес-записи и постановки, но доставка остаётся at-least-once. Exactly-once эффект достигается идемпотентным обработчиком и дедуп-ключом. Redis-based очереди не поддерживают транзакционную постановку с БД нативно.
 
 ## F
 
@@ -1102,7 +1102,7 @@ ISO 14289 стандарт доступного PDF (Tagged PDF). Требует
 Web API: асинхронная подписка на новые performance entries. Не блокирует main thread. Поддерживает `buffered: true` для получения ранних entries. Правильный способ мониторинга CWV в production.
 
 **PeriodicExportingMetricReader** ([Модуль 26](./26-logging/README.md))
-OTel компонент: собирает метрики с заданным интервалом (`exportIntervalMillis`) и отправляет в exporter. Заменяет устаревший `metricReader` (singular) — использовать `metricReaders: []` (массив).
+OTel компонент: собирает метрики с заданным интервалом (`exportIntervalMillis`) и отправляет в exporter. В `@opentelemetry/sdk-node` 0.302 передаётся в массиве `metricReaders: []`; singular-опции `metricReader` в конфигурации нет.
 
 **Perplexity (PPL)** (Модули 08–09)
 Метрика качества языковой модели: среднегеометрическое обратных вероятностей предсказания токенов на тестовом корпусе. Ниже = лучше. Используется для оценки деградации качества при квантизации: Q8_0 ≈ fp16 по PPL, Q4_K_M — умеренная деградация (≈1–3%), Q2_K — значительная. PPL не коррелирует напрямую с качеством на конкретных задачах — измеряй на своём датасете.
@@ -1351,7 +1351,7 @@ Schema.org свойство: URL авторитетного источника �
 Redis команда для итеративного обхода ключей. `SCAN cursor MATCH pattern COUNT count`. Не блокирует Redis — возвращает порцию ключей за итерацию. В отличие от `KEYS`: O(1) за вызов, безопасен в production.
 
 **schedule** ([Модуль 18](./18-task-queues/README.md))
-pg-boss метод для Cron задач: `boss.schedule('name', '0 9 * * *', data)`. Хранит расписание в `pgboss.schedule` таблице. BullMQ аналог: `queue.add('name', data, { repeat: { pattern: '0 9 * * *' } })`.
+pg-boss метод для Cron задач: `boss.schedule('name', '0 9 * * *', data)`. Хранит расписание в `pgboss.schedule` таблице. BullMQ 6 аналог: `queue.upsertJobScheduler('name', { pattern: '0 9 * * *' }, { data })`.
 
 **Schema.org** ([Модуль 30](./30-schema-org/README.md))
 Collaborative vocabulary (Google, Microsoft, Yahoo, Yandex): 800+ типов для semantic web. Полная онтология. Google поддерживает только subset (≈30 типов) для rich results.

@@ -86,6 +86,8 @@ Metric бюджеты:
 
 ### BundleMon — PR-level мониторинг
 
+BundleMon 3.2.0 (Node.js ≥ 18) использует тот же формат конфига, что и 2.x: `path`, `friendlyName`, `maxSize`, `maxPercentIncrease` и `reportOutput: ['github', { checkRun, commitStatus, prComment }]` ниже проверены по типам и документации 3.2.0.
+
 Файл `bundlemon.config.json` — строгий JSON без комментариев:
 
 ```json

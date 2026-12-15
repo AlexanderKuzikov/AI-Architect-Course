@@ -14701,25 +14701,23 @@ Type3 шрифты = глифы как векторные программы б�
 
   <span class="hljs-keyword">try</span> {
     <span class="hljs-keyword">const</span> page = doc.<span class="hljs-title function_">getPage</span>(pageNum);
-    <span class="hljs-keyword">const</span> scale = dpi / <span class="hljs-number">72</span>;
+    <span class="hljs-keyword">try</span> {
+      <span class="hljs-keyword">const</span> scale = dpi / <span class="hljs-number">72</span>;
 
-    <span class="hljs-keyword">const</span> width = <span class="hljs-title class_">Math</span>.<span class="hljs-title function_">round</span>(page.<span class="hljs-property">width</span> * scale);
-    <span class="hljs-keyword">const</span> height = <span class="hljs-title class_">Math</span>.<span class="hljs-title function_">round</span>(page.<span class="hljs-property">height</span> * scale);
+      <span class="hljs-comment">// 3.x: render() асинхронный; без callback возвращает raw RGBA bitmap в data</span>
+      <span class="hljs-keyword">const</span> image = <span class="hljs-keyword">await</span> page.<span class="hljs-title function_">render</span>({ scale });
 
-    <span class="hljs-comment">// Рендер в RGBA bitmap</span>
-    <span class="hljs-keyword">const</span> bitmap = page.<span class="hljs-title function_">render</span>({
-      width,
-      height,
-      scale,
-    });
-
-    <span class="hljs-keyword">return</span> bitmap.<span class="hljs-title function_">toUint8ClampedArray</span>(); <span class="hljs-comment">// raw RGBA</span>
+      <span class="hljs-keyword">return</span> image.<span class="hljs-property">data</span>; <span class="hljs-comment">// Uint8Array raw RGBA; размеры — image.width × image.height</span>
+    } <span class="hljs-keyword">finally</span> {
+      page.<span class="hljs-title function_">close</span>(); <span class="hljs-comment">// 3.x: render() страницу не закрывает</span>
+    }
   } <span class="hljs-keyword">finally</span> {
     doc.<span class="hljs-title function_">destroy</span>();
     library.<span class="hljs-title function_">destroy</span>();
   }
 }
 </code></pre>
+<p>В <code>@hyzyla/pdfium</code> 3.x <code>page.render()</code> возвращает <code>Promise&lt;{ width, height, originalWidth, originalHeight, data }&gt;</code>; <code>page.width</code>/<code>page.height</code> заменены на <code>page.getOriginalSize()</code>, а <code>page.close()</code> обязателен до <code>doc.destroy()</code> для больших документов (хотя <code>destroy()</code> закроет оставшиеся открытые страницы).</p>
 <h3 id="m15-сравнение-подходов" tabindex="-1">Сравнение подходов</h3>
 <table>
 <thead>
@@ -15291,6 +15289,7 @@ Node.js + уже есть canvas в зависимостях + простые д
 <pre class="hljs"><code>npm install @hyzyla/pdfium sharp
 </code></pre>
 <p><code>sharp</code> — отдельная зависимость для конвертации raw RGBA bitmap в PNG/WebP/JPEG. PDFium отдаёт сырые пиксели, Sharp делает из них файл.</p>
+<p><strong>Что изменилось в 3.x:</strong> минимум Node.js 22; <code>@hyzyla/pdfium/browser/base64</code> заменён на <code>@hyzyla/pdfium/inline</code>; прямые импорты из <code>dist/</code> запрещены; <code>page.render()</code> асинхронный и больше не закрывает страницу — вызывайте <code>page.close()</code>; <code>document.pageCount</code>, <code>page.width/height</code>, <code>getTextRects()</code> и <code>getAnnotations()</code> убраны из обёртки. В браузере <code>PDFiumLibrary.init()</code> требует <code>wasmUrl</code> или <code>wasmBinary</code>; в Node.js WASM находится автоматически.</p>
 <h3 id="m16-первичная-инициализация-паттерны" tabindex="-1">Первичная инициализация: паттерны</h3>
 <pre class="hljs"><code><span class="hljs-keyword">import</span> { <span class="hljs-title class_">PDFiumLibrary</span> } <span class="hljs-keyword">from</span> <span class="hljs-string">&#x27;@hyzyla/pdfium&#x27;</span>;
 <span class="hljs-keyword">import</span> <span class="hljs-keyword">type</span> { <span class="hljs-title class_">PDFiumPageRenderOptions</span> } <span class="hljs-keyword">from</span> <span class="hljs-string">&#x27;@hyzyla/pdfium&#x27;</span>;
@@ -15362,46 +15361,43 @@ process.<span class="hljs-title function_">on</span>(<span class="hljs-string">&
     ├── PDFiumDocument (один на PDF файл)
     │       │
     │       ├── PDFiumPage (одна на страницу)
-    │       │       ├── render()
+    │       │       ├── render() → Promise
     │       │       ├── getText()
-    │       │       ├── getTextBox() / getTextRects()
-    │       │       └── getAnnotations()
+    │       │       ├── getOriginalSize()
+    │       │       ├── objects() / getObject(i)
+    │       │       └── close()
     │       │
-    │       ├── pages() → Iterator&lt;PDFiumPage&gt;
+    │       ├── pages() → Generator&lt;PDFiumPage&gt;
     │       ├── getPage(index: number)
+    │       ├── getPageCount()
+    │       ├── getMetaText(tag)
     │       └── destroy()
     │
     └── destroy()
 </code></pre>
-<p><strong>Правило:</strong> каждый объект должен быть уничтожен явно. PDFium аллоцирует память в WASM heap — GC JavaScript не управляет этой памятью.</p>
+<p><strong>Правило:</strong> каждый объект должен быть уничтожен явно. PDFium аллоцирует память в WASM heap — GC JavaScript не управляет этой памятью. В @hyzyla/pdfium 3.x <code>document.destroy()</code> закрывает оставшиеся открытые страницы, но <code>page.close()</code> освобождает страницу сразу — это важно при обходе больших документов.</p>
 <pre class="hljs"><code><span class="hljs-comment">// ❌ Утечка WASM памяти — document не уничтожен при ошибке</span>
 <span class="hljs-keyword">async</span> <span class="hljs-keyword">function</span> <span class="hljs-title function_">leaky</span>(<span class="hljs-params"><span class="hljs-attr">library</span>: <span class="hljs-title class_">PDFiumLibrary</span>, <span class="hljs-attr">buffer</span>: <span class="hljs-title class_">Buffer</span></span>): <span class="hljs-title class_">Promise</span>&lt;<span class="hljs-built_in">string</span>&gt; {
   <span class="hljs-keyword">const</span> <span class="hljs-variable language_">document</span> = <span class="hljs-keyword">await</span> library.<span class="hljs-title function_">loadDocument</span>(buffer);
   <span class="hljs-keyword">const</span> page = <span class="hljs-variable language_">document</span>.<span class="hljs-title function_">getPage</span>(<span class="hljs-number">0</span>);
-  <span class="hljs-keyword">const</span> text = page.<span class="hljs-title function_">getText</span>(); <span class="hljs-comment">// если throws — document не destroy</span>
+  <span class="hljs-keyword">const</span> text = page.<span class="hljs-title function_">getText</span>(); <span class="hljs-comment">// если throws — ни page.close(), ни document.destroy()</span>
+  page.<span class="hljs-title function_">close</span>();
   <span class="hljs-variable language_">document</span>.<span class="hljs-title function_">destroy</span>();
   <span class="hljs-keyword">return</span> text;
 }
 
-<span class="hljs-comment">// ✅ try/finally гарантирует destroy</span>
+<span class="hljs-comment">// ✅ try/finally гарантирует close() и destroy()</span>
 <span class="hljs-keyword">async</span> <span class="hljs-keyword">function</span> <span class="hljs-title function_">safe</span>(<span class="hljs-params"><span class="hljs-attr">library</span>: <span class="hljs-title class_">PDFiumLibrary</span>, <span class="hljs-attr">buffer</span>: <span class="hljs-title class_">Buffer</span></span>): <span class="hljs-title class_">Promise</span>&lt;<span class="hljs-built_in">string</span>&gt; {
   <span class="hljs-keyword">const</span> <span class="hljs-variable language_">document</span> = <span class="hljs-keyword">await</span> library.<span class="hljs-title function_">loadDocument</span>(buffer);
   <span class="hljs-keyword">try</span> {
     <span class="hljs-keyword">const</span> page = <span class="hljs-variable language_">document</span>.<span class="hljs-title function_">getPage</span>(<span class="hljs-number">0</span>);
-    <span class="hljs-keyword">return</span> page.<span class="hljs-title function_">getText</span>();
+    <span class="hljs-keyword">try</span> {
+      <span class="hljs-keyword">return</span> page.<span class="hljs-title function_">getText</span>();
+    } <span class="hljs-keyword">finally</span> {
+      page.<span class="hljs-title function_">close</span>(); <span class="hljs-comment">// страница остаётся загруженной до close() или destroy()</span>
+    }
   } <span class="hljs-keyword">finally</span> {
     <span class="hljs-variable language_">document</span>.<span class="hljs-title function_">destroy</span>(); <span class="hljs-comment">// всегда выполнится</span>
-  }
-}
-
-<span class="hljs-comment">// ✅ Через using (TypeScript 5.2+ / Node.js 20+)</span>
-<span class="hljs-comment">// Требует [Symbol.dispose] реализации в PDFiumDocument — проверить в версии</span>
-<span class="hljs-keyword">async</span> <span class="hljs-keyword">function</span> <span class="hljs-title function_">modernSafe</span>(<span class="hljs-params"><span class="hljs-attr">library</span>: <span class="hljs-title class_">PDFiumLibrary</span>, <span class="hljs-attr">buffer</span>: <span class="hljs-title class_">Buffer</span></span>): <span class="hljs-title class_">Promise</span>&lt;<span class="hljs-built_in">string</span>&gt; {
-  <span class="hljs-keyword">const</span> <span class="hljs-variable language_">document</span> = <span class="hljs-keyword">await</span> library.<span class="hljs-title function_">loadDocument</span>(buffer);
-  <span class="hljs-keyword">try</span> {
-    <span class="hljs-keyword">return</span> <span class="hljs-variable language_">document</span>.<span class="hljs-title function_">getPage</span>(<span class="hljs-number">0</span>).<span class="hljs-title function_">getText</span>();
-  } <span class="hljs-keyword">finally</span> {
-    <span class="hljs-variable language_">document</span>.<span class="hljs-title function_">destroy</span>();
   }
 }
 </code></pre>
@@ -15418,14 +15414,18 @@ process.<span class="hljs-title function_">on</span>(<span class="hljs-string">&
     <span class="hljs-keyword">const</span> <span class="hljs-variable language_">document</span> = <span class="hljs-keyword">await</span> library.<span class="hljs-title function_">loadDocument</span>(buffer);
 
     <span class="hljs-keyword">try</span> {
-      <span class="hljs-variable language_">console</span>.<span class="hljs-title function_">log</span>(<span class="hljs-string">`Страниц: <span class="hljs-subst">${<span class="hljs-variable language_">document</span>.pageCount}</span>`</span>);
+      <span class="hljs-variable language_">console</span>.<span class="hljs-title function_">log</span>(<span class="hljs-string">`Страниц: <span class="hljs-subst">${<span class="hljs-variable language_">document</span>.getPageCount()}</span>`</span>);
 
       <span class="hljs-keyword">for</span> (<span class="hljs-keyword">const</span> page <span class="hljs-keyword">of</span> <span class="hljs-variable language_">document</span>.<span class="hljs-title function_">pages</span>()) {
-        <span class="hljs-variable language_">console</span>.<span class="hljs-title function_">log</span>(
-          <span class="hljs-string">`Страница <span class="hljs-subst">${page.<span class="hljs-built_in">number</span>}</span>: `</span> +
-          <span class="hljs-string">`<span class="hljs-subst">${page.width.toFixed(<span class="hljs-number">1</span>)}</span> × <span class="hljs-subst">${page.height.toFixed(<span class="hljs-number">1</span>)}</span> pt`</span>
-        );
-        <span class="hljs-comment">// page объекты не требуют явного destroy в iterator паттерне</span>
+        <span class="hljs-keyword">try</span> {
+          <span class="hljs-keyword">const</span> { originalWidth, originalHeight } = page.<span class="hljs-title function_">getOriginalSize</span>();
+          <span class="hljs-variable language_">console</span>.<span class="hljs-title function_">log</span>(
+            <span class="hljs-string">`Страница <span class="hljs-subst">${page.<span class="hljs-built_in">number</span>}</span>: `</span> +
+            <span class="hljs-string">`<span class="hljs-subst">${originalWidth.toFixed(<span class="hljs-number">1</span>)}</span> × <span class="hljs-subst">${originalHeight.toFixed(<span class="hljs-number">1</span>)}</span> pt`</span>
+          );
+        } <span class="hljs-keyword">finally</span> {
+          page.<span class="hljs-title function_">close</span>();
+        }
       }
     } <span class="hljs-keyword">finally</span> {
       <span class="hljs-variable language_">document</span>.<span class="hljs-title function_">destroy</span>();
@@ -15474,41 +15474,46 @@ process.<span class="hljs-title function_">on</span>(<span class="hljs-string">&
 
   <span class="hljs-keyword">try</span> {
     <span class="hljs-keyword">const</span> page = <span class="hljs-variable language_">document</span>.<span class="hljs-title function_">getPage</span>(pageIndex);
+    <span class="hljs-keyword">try</span> {
+      <span class="hljs-keyword">const</span> { originalWidth, originalHeight } = page.<span class="hljs-title function_">getOriginalSize</span>();
 
-    <span class="hljs-keyword">const</span> image = <span class="hljs-keyword">await</span> page.<span class="hljs-title function_">render</span>({
-      scale,
-      <span class="hljs-attr">render</span>: <span class="hljs-title function_">async</span> (opts) =&gt; {
-        <span class="hljs-keyword">let</span> pipeline = <span class="hljs-title function_">sharp</span>(opts.<span class="hljs-property">data</span>, {
-          <span class="hljs-attr">raw</span>: { <span class="hljs-attr">width</span>: opts.<span class="hljs-property">width</span>, <span class="hljs-attr">height</span>: opts.<span class="hljs-property">height</span>, <span class="hljs-attr">channels</span>: <span class="hljs-number">4</span> },
-        });
-
-        <span class="hljs-comment">// Resize если нужно</span>
-        <span class="hljs-keyword">if</span> (maxDimPx) {
-          pipeline = pipeline.<span class="hljs-title function_">resize</span>(maxDimPx, maxDimPx, {
-            <span class="hljs-attr">fit</span>: <span class="hljs-string">&#x27;inside&#x27;</span>,
-            <span class="hljs-attr">withoutEnlargement</span>: <span class="hljs-literal">true</span>,
+      <span class="hljs-keyword">const</span> image = <span class="hljs-keyword">await</span> page.<span class="hljs-title function_">render</span>({
+        scale,
+        <span class="hljs-attr">render</span>: <span class="hljs-title function_">async</span> (opts) =&gt; {
+          <span class="hljs-keyword">let</span> pipeline = <span class="hljs-title function_">sharp</span>(opts.<span class="hljs-property">data</span>, {
+            <span class="hljs-attr">raw</span>: { <span class="hljs-attr">width</span>: opts.<span class="hljs-property">width</span>, <span class="hljs-attr">height</span>: opts.<span class="hljs-property">height</span>, <span class="hljs-attr">channels</span>: <span class="hljs-number">4</span> },
           });
-        }
 
-        <span class="hljs-keyword">switch</span> (format) {
-          <span class="hljs-keyword">case</span> <span class="hljs-string">&#x27;png&#x27;</span>:  <span class="hljs-keyword">return</span> pipeline.<span class="hljs-title function_">png</span>().<span class="hljs-title function_">toBuffer</span>();
-          <span class="hljs-keyword">case</span> <span class="hljs-string">&#x27;jpeg&#x27;</span>: <span class="hljs-keyword">return</span> pipeline.<span class="hljs-title function_">jpeg</span>({ quality }).<span class="hljs-title function_">toBuffer</span>();
-          <span class="hljs-attr">default</span>:     <span class="hljs-keyword">return</span> pipeline.<span class="hljs-title function_">webp</span>({ quality }).<span class="hljs-title function_">toBuffer</span>();
-        }
-      },
-    });
+          <span class="hljs-comment">// Resize если нужно</span>
+          <span class="hljs-keyword">if</span> (maxDimPx) {
+            pipeline = pipeline.<span class="hljs-title function_">resize</span>(maxDimPx, maxDimPx, {
+              <span class="hljs-attr">fit</span>: <span class="hljs-string">&#x27;inside&#x27;</span>,
+              <span class="hljs-attr">withoutEnlargement</span>: <span class="hljs-literal">true</span>,
+            });
+          }
 
-    <span class="hljs-comment">// Получить финальные размеры через Sharp metadata</span>
-    <span class="hljs-keyword">const</span> meta = <span class="hljs-keyword">await</span> <span class="hljs-title function_">sharp</span>(image.<span class="hljs-property">data</span> <span class="hljs-keyword">as</span> <span class="hljs-title class_">Buffer</span>).<span class="hljs-title function_">metadata</span>();
+          <span class="hljs-keyword">switch</span> (format) {
+            <span class="hljs-keyword">case</span> <span class="hljs-string">&#x27;png&#x27;</span>:  <span class="hljs-keyword">return</span> pipeline.<span class="hljs-title function_">png</span>().<span class="hljs-title function_">toBuffer</span>();
+            <span class="hljs-keyword">case</span> <span class="hljs-string">&#x27;jpeg&#x27;</span>: <span class="hljs-keyword">return</span> pipeline.<span class="hljs-title function_">jpeg</span>({ quality }).<span class="hljs-title function_">toBuffer</span>();
+            <span class="hljs-attr">default</span>:     <span class="hljs-keyword">return</span> pipeline.<span class="hljs-title function_">webp</span>({ quality }).<span class="hljs-title function_">toBuffer</span>();
+          }
+        },
+      });
 
-    <span class="hljs-keyword">return</span> {
-      <span class="hljs-attr">pageNumber</span>: pageIndex + <span class="hljs-number">1</span>,
-      <span class="hljs-attr">buffer</span>: image.<span class="hljs-property">data</span> <span class="hljs-keyword">as</span> <span class="hljs-title class_">Buffer</span>,
-      <span class="hljs-attr">widthPx</span>: meta.<span class="hljs-property">width</span> ?? <span class="hljs-title class_">Math</span>.<span class="hljs-title function_">round</span>(page.<span class="hljs-property">width</span> * scale),
-      <span class="hljs-attr">heightPx</span>: meta.<span class="hljs-property">height</span> ?? <span class="hljs-title class_">Math</span>.<span class="hljs-title function_">round</span>(page.<span class="hljs-property">height</span> * scale),
-      <span class="hljs-attr">widthPt</span>: page.<span class="hljs-property">width</span>,
-      <span class="hljs-attr">heightPt</span>: page.<span class="hljs-property">height</span>,
-    };
+      <span class="hljs-comment">// Получить финальные размеры через Sharp metadata</span>
+      <span class="hljs-keyword">const</span> meta = <span class="hljs-keyword">await</span> <span class="hljs-title function_">sharp</span>(image.<span class="hljs-property">data</span> <span class="hljs-keyword">as</span> <span class="hljs-title class_">Buffer</span>).<span class="hljs-title function_">metadata</span>();
+
+      <span class="hljs-keyword">return</span> {
+        <span class="hljs-attr">pageNumber</span>: pageIndex + <span class="hljs-number">1</span>,
+        <span class="hljs-attr">buffer</span>: image.<span class="hljs-property">data</span> <span class="hljs-keyword">as</span> <span class="hljs-title class_">Buffer</span>,
+        <span class="hljs-attr">widthPx</span>: meta.<span class="hljs-property">width</span> ?? image.<span class="hljs-property">width</span>,
+        <span class="hljs-attr">heightPx</span>: meta.<span class="hljs-property">height</span> ?? image.<span class="hljs-property">height</span>,
+        <span class="hljs-attr">widthPt</span>: originalWidth,
+        <span class="hljs-attr">heightPt</span>: originalHeight,
+      };
+    } <span class="hljs-keyword">finally</span> {
+      page.<span class="hljs-title function_">close</span>();
+    }
   } <span class="hljs-keyword">finally</span> {
     <span class="hljs-variable language_">document</span>.<span class="hljs-title function_">destroy</span>();
   }
@@ -15529,7 +15534,7 @@ process.<span class="hljs-title function_">on</span>(<span class="hljs-string">&
 
   <span class="hljs-comment">// Получить pageCount без рендеринга</span>
   <span class="hljs-keyword">const</span> <span class="hljs-variable language_">document</span> = <span class="hljs-keyword">await</span> library.<span class="hljs-title function_">loadDocument</span>(pdfBuffer);
-  <span class="hljs-keyword">const</span> pageCount = <span class="hljs-variable language_">document</span>.<span class="hljs-property">pageCount</span>;
+  <span class="hljs-keyword">const</span> pageCount = <span class="hljs-variable language_">document</span>.<span class="hljs-title function_">getPageCount</span>();
   <span class="hljs-variable language_">document</span>.<span class="hljs-title function_">destroy</span>();
 
   <span class="hljs-keyword">const</span> <span class="hljs-attr">results</span>: <span class="hljs-title class_">RenderedPage</span>[] = [];
@@ -15602,12 +15607,16 @@ process.<span class="hljs-title function_">on</span>(<span class="hljs-string">&
     <span class="hljs-keyword">const</span> <span class="hljs-attr">results</span>: <span class="hljs-title class_">PageTextResult</span>[] = [];
 
     <span class="hljs-keyword">for</span> (<span class="hljs-keyword">const</span> page <span class="hljs-keyword">of</span> <span class="hljs-variable language_">document</span>.<span class="hljs-title function_">pages</span>()) {
-      <span class="hljs-keyword">const</span> text = page.<span class="hljs-title function_">getText</span>();
-      results.<span class="hljs-title function_">push</span>({
-        <span class="hljs-attr">pageNumber</span>: page.<span class="hljs-property">number</span> + <span class="hljs-number">1</span>, <span class="hljs-comment">// PDFium 0-indexed → 1-indexed</span>
-        text,
-        <span class="hljs-attr">charCount</span>: text.<span class="hljs-property">length</span>,
-      });
+      <span class="hljs-keyword">try</span> {
+        <span class="hljs-keyword">const</span> text = page.<span class="hljs-title function_">getText</span>();
+        results.<span class="hljs-title function_">push</span>({
+          <span class="hljs-attr">pageNumber</span>: page.<span class="hljs-property">number</span> + <span class="hljs-number">1</span>, <span class="hljs-comment">// PDFium 0-indexed → 1-indexed</span>
+          text,
+          <span class="hljs-attr">charCount</span>: text.<span class="hljs-property">length</span>,
+        });
+      } <span class="hljs-keyword">finally</span> {
+        page.<span class="hljs-title function_">close</span>();
+      }
     }
 
     <span class="hljs-keyword">return</span> results;
@@ -15616,44 +15625,40 @@ process.<span class="hljs-title function_">on</span>(<span class="hljs-string">&
   }
 }
 </code></pre>
-<h3 id="m16-text-с-координатами-bounding-boxes" tabindex="-1">Text с координатами (bounding boxes)</h3>
-<pre class="hljs"><code><span class="hljs-keyword">interface</span> <span class="hljs-title class_">TextRect</span> {
+<h3 id="m16-текстовые-объекты-страницы-и-координаты" tabindex="-1">Текстовые объекты страницы и координаты</h3>
+<pre class="hljs"><code><span class="hljs-keyword">interface</span> <span class="hljs-title class_">TextObjectResult</span> {
+  <span class="hljs-attr">pageNumber</span>: <span class="hljs-built_in">number</span>;
   <span class="hljs-attr">text</span>: <span class="hljs-built_in">string</span>;
-  <span class="hljs-attr">x</span>: <span class="hljs-built_in">number</span>;      <span class="hljs-comment">// pt от левого края страницы</span>
-  <span class="hljs-attr">y</span>: <span class="hljs-built_in">number</span>;      <span class="hljs-comment">// pt от верхнего края страницы (конвертировано)</span>
-  <span class="hljs-attr">width</span>: <span class="hljs-built_in">number</span>;
-  <span class="hljs-attr">height</span>: <span class="hljs-built_in">number</span>;
 }
 
-<span class="hljs-keyword">async</span> <span class="hljs-keyword">function</span> <span class="hljs-title function_">extractTextRects</span>(<span class="hljs-params">
+<span class="hljs-keyword">async</span> <span class="hljs-keyword">function</span> <span class="hljs-title function_">extractTextObjects</span>(<span class="hljs-params">
   <span class="hljs-attr">library</span>: <span class="hljs-title class_">PDFiumLibrary</span>,
   <span class="hljs-attr">pdfBuffer</span>: <span class="hljs-title class_">Buffer</span>,
   <span class="hljs-attr">pageIndex</span>: <span class="hljs-built_in">number</span> = <span class="hljs-number">0</span>
-</span>): <span class="hljs-title class_">Promise</span>&lt;<span class="hljs-title class_">TextRect</span>[]&gt; {
+</span>): <span class="hljs-title class_">Promise</span>&lt;<span class="hljs-title class_">TextObjectResult</span>[]&gt; {
   <span class="hljs-keyword">const</span> <span class="hljs-variable language_">document</span> = <span class="hljs-keyword">await</span> library.<span class="hljs-title function_">loadDocument</span>(pdfBuffer);
 
   <span class="hljs-keyword">try</span> {
     <span class="hljs-keyword">const</span> page = <span class="hljs-variable language_">document</span>.<span class="hljs-title function_">getPage</span>(pageIndex);
-    <span class="hljs-keyword">const</span> pageHeight = page.<span class="hljs-property">height</span>;
-
-    <span class="hljs-comment">// getTextRects возвращает bounding boxes для каждого слова/токена</span>
-    <span class="hljs-keyword">const</span> rects = page.<span class="hljs-title function_">getTextRects</span>();
-
-    <span class="hljs-keyword">return</span> rects
-      .<span class="hljs-title function_">filter</span>(<span class="hljs-function"><span class="hljs-params">rect</span> =&gt;</span> rect.<span class="hljs-property">text</span>.<span class="hljs-title function_">trim</span>().<span class="hljs-property">length</span> &gt; <span class="hljs-number">0</span>)
-      .<span class="hljs-title function_">map</span>(<span class="hljs-function"><span class="hljs-params">rect</span> =&gt;</span> ({
-        <span class="hljs-attr">text</span>: rect.<span class="hljs-property">text</span>,
-        <span class="hljs-attr">x</span>: rect.<span class="hljs-property">left</span>,
-        <span class="hljs-comment">// ✅ PDFium Y от низа страницы → конвертируем к Y от верха</span>
-        <span class="hljs-attr">y</span>: pageHeight - rect.<span class="hljs-property">top</span>,
-        <span class="hljs-attr">width</span>: rect.<span class="hljs-property">right</span> - rect.<span class="hljs-property">left</span>,
-        <span class="hljs-attr">height</span>: rect.<span class="hljs-property">top</span> - rect.<span class="hljs-property">bottom</span>,
-      }));
+    <span class="hljs-keyword">try</span> {
+      <span class="hljs-keyword">const</span> <span class="hljs-attr">results</span>: <span class="hljs-title class_">TextObjectResult</span>[] = [];
+      <span class="hljs-comment">// objects() — генератор по объектам страницы: text, path, image, shading, form</span>
+      <span class="hljs-keyword">for</span> (<span class="hljs-keyword">const</span> obj <span class="hljs-keyword">of</span> page.<span class="hljs-title function_">objects</span>()) {
+        <span class="hljs-keyword">if</span> (obj.<span class="hljs-property">type</span> !== <span class="hljs-string">&#x27;text&#x27;</span>) <span class="hljs-keyword">continue</span>;
+        <span class="hljs-keyword">const</span> text = obj.<span class="hljs-title function_">getText</span>();
+        <span class="hljs-keyword">if</span> (!text.<span class="hljs-title function_">trim</span>()) <span class="hljs-keyword">continue</span>;
+        results.<span class="hljs-title function_">push</span>({ <span class="hljs-attr">pageNumber</span>: pageIndex + <span class="hljs-number">1</span>, text });
+      }
+      <span class="hljs-keyword">return</span> results;
+    } <span class="hljs-keyword">finally</span> {
+      page.<span class="hljs-title function_">close</span>();
+    }
   } <span class="hljs-keyword">finally</span> {
     <span class="hljs-variable language_">document</span>.<span class="hljs-title function_">destroy</span>();
   }
 }
 </code></pre>
+<p><strong>Граница возможностей 3.x:</strong> обёртка <code>@hyzyla/pdfium</code> не отдаёт координаты текста — методов <code>getTextRects()</code> / <code>getTextBox()</code> / <code>getAnnotations()</code> нет. <code>page.objects()</code> даёт текстовые объекты (обычно слово или строка) без bbox. Для layout analysis и точных координат берите PDF.js (<code>getTextContent</code> с <code>transform</code>) или другой инструмент; не выдумывайте координаты из порядка объектов.</p>
 <h3 id="m16-сравнение-text-extraction-pdfium-vs-pdf-js" tabindex="-1">Сравнение text extraction: PDFium vs PDF.js</h3>
 <pre class="hljs"><code><span class="hljs-comment">// PDFium часто лучше справляется с:</span>
 <span class="hljs-comment">// - CJK шрифтами (китайский, японский, корейский)</span>
@@ -15675,7 +15680,11 @@ process.<span class="hljs-title function_">on</span>(<span class="hljs-string">&
   <span class="hljs-keyword">try</span> {
     <span class="hljs-keyword">let</span> text = <span class="hljs-string">&#x27;&#x27;</span>;
     <span class="hljs-keyword">for</span> (<span class="hljs-keyword">const</span> page <span class="hljs-keyword">of</span> <span class="hljs-variable language_">document</span>.<span class="hljs-title function_">pages</span>()) {
-      text += page.<span class="hljs-title function_">getText</span>() + <span class="hljs-string">&#x27;\n\n&#x27;</span>;
+      <span class="hljs-keyword">try</span> {
+        text += page.<span class="hljs-title function_">getText</span>() + <span class="hljs-string">&#x27;\n\n&#x27;</span>;
+      } <span class="hljs-keyword">finally</span> {
+        page.<span class="hljs-title function_">close</span>();
+      }
     }
 
     <span class="hljs-comment">// Диагностика: много Private Use Area символов = битый ToUnicode</span>
@@ -15791,30 +15800,34 @@ parentPort?.<span class="hljs-title function_">on</span>(<span class="hljs-strin
 
         <span class="hljs-keyword">try</span> {
           <span class="hljs-keyword">const</span> page = <span class="hljs-variable language_">document</span>.<span class="hljs-title function_">getPage</span>(pageIndex);
-          <span class="hljs-keyword">const</span> image = <span class="hljs-keyword">await</span> page.<span class="hljs-title function_">render</span>({
-            scale,
-            <span class="hljs-attr">render</span>: <span class="hljs-title function_">async</span> (opts) =&gt; {
-              <span class="hljs-keyword">let</span> pipeline = <span class="hljs-title function_">sharp</span>(opts.<span class="hljs-property">data</span>, {
-                <span class="hljs-attr">raw</span>: { <span class="hljs-attr">width</span>: opts.<span class="hljs-property">width</span>, <span class="hljs-attr">height</span>: opts.<span class="hljs-property">height</span>, <span class="hljs-attr">channels</span>: <span class="hljs-number">4</span> },
-              });
-              <span class="hljs-keyword">if</span> (maxDimPx) {
-                pipeline = pipeline.<span class="hljs-title function_">resize</span>(maxDimPx, maxDimPx, {
-                  <span class="hljs-attr">fit</span>: <span class="hljs-string">&#x27;inside&#x27;</span>,
-                  <span class="hljs-attr">withoutEnlargement</span>: <span class="hljs-literal">true</span>,
+          <span class="hljs-keyword">try</span> {
+            <span class="hljs-keyword">const</span> image = <span class="hljs-keyword">await</span> page.<span class="hljs-title function_">render</span>({
+              scale,
+              <span class="hljs-attr">render</span>: <span class="hljs-title function_">async</span> (opts) =&gt; {
+                <span class="hljs-keyword">let</span> pipeline = <span class="hljs-title function_">sharp</span>(opts.<span class="hljs-property">data</span>, {
+                  <span class="hljs-attr">raw</span>: { <span class="hljs-attr">width</span>: opts.<span class="hljs-property">width</span>, <span class="hljs-attr">height</span>: opts.<span class="hljs-property">height</span>, <span class="hljs-attr">channels</span>: <span class="hljs-number">4</span> },
                 });
-              }
-              <span class="hljs-keyword">return</span> format === <span class="hljs-string">&#x27;png&#x27;</span>
-                ? pipeline.<span class="hljs-title function_">png</span>().<span class="hljs-title function_">toBuffer</span>()
-                : pipeline.<span class="hljs-title function_">webp</span>({ quality }).<span class="hljs-title function_">toBuffer</span>();
-            },
-          });
+                <span class="hljs-keyword">if</span> (maxDimPx) {
+                  pipeline = pipeline.<span class="hljs-title function_">resize</span>(maxDimPx, maxDimPx, {
+                    <span class="hljs-attr">fit</span>: <span class="hljs-string">&#x27;inside&#x27;</span>,
+                    <span class="hljs-attr">withoutEnlargement</span>: <span class="hljs-literal">true</span>,
+                  });
+                }
+                <span class="hljs-keyword">return</span> format === <span class="hljs-string">&#x27;png&#x27;</span>
+                  ? pipeline.<span class="hljs-title function_">png</span>().<span class="hljs-title function_">toBuffer</span>()
+                  : pipeline.<span class="hljs-title function_">webp</span>({ quality }).<span class="hljs-title function_">toBuffer</span>();
+              },
+            });
 
-          <span class="hljs-comment">// Передать результат через transferList для zero-copy</span>
-          <span class="hljs-keyword">const</span> buffer = image.<span class="hljs-property">data</span> <span class="hljs-keyword">as</span> <span class="hljs-title class_">Buffer</span>;
-          parentPort?.<span class="hljs-title function_">postMessage</span>(
-            { id, <span class="hljs-attr">type</span>: <span class="hljs-string">&#x27;result&#x27;</span>, <span class="hljs-attr">data</span>: buffer },
-            [buffer.<span class="hljs-property">buffer</span>]
-          );
+            <span class="hljs-comment">// Передать результат через transferList для zero-copy</span>
+            <span class="hljs-keyword">const</span> buffer = image.<span class="hljs-property">data</span> <span class="hljs-keyword">as</span> <span class="hljs-title class_">Buffer</span>;
+            parentPort?.<span class="hljs-title function_">postMessage</span>(
+              { id, <span class="hljs-attr">type</span>: <span class="hljs-string">&#x27;result&#x27;</span>, <span class="hljs-attr">data</span>: buffer },
+              [buffer.<span class="hljs-property">buffer</span>]
+            );
+          } <span class="hljs-keyword">finally</span> {
+            page.<span class="hljs-title function_">close</span>();
+          }
         } <span class="hljs-keyword">finally</span> {
           <span class="hljs-variable language_">document</span>.<span class="hljs-title function_">destroy</span>();
         }
@@ -15827,7 +15840,11 @@ parentPort?.<span class="hljs-title function_">on</span>(<span class="hljs-strin
         <span class="hljs-keyword">try</span> {
           <span class="hljs-keyword">const</span> <span class="hljs-attr">pages</span>: <span class="hljs-built_in">string</span>[] = [];
           <span class="hljs-keyword">for</span> (<span class="hljs-keyword">const</span> page <span class="hljs-keyword">of</span> <span class="hljs-variable language_">document</span>.<span class="hljs-title function_">pages</span>()) {
-            pages.<span class="hljs-title function_">push</span>(page.<span class="hljs-title function_">getText</span>());
+            <span class="hljs-keyword">try</span> {
+              pages.<span class="hljs-title function_">push</span>(page.<span class="hljs-title function_">getText</span>());
+            } <span class="hljs-keyword">finally</span> {
+              page.<span class="hljs-title function_">close</span>();
+            }
           }
           parentPort?.<span class="hljs-title function_">postMessage</span>({ id, <span class="hljs-attr">type</span>: <span class="hljs-string">&#x27;result&#x27;</span>, <span class="hljs-attr">data</span>: pages });
         } <span class="hljs-keyword">finally</span> {
@@ -15951,7 +15968,8 @@ parentPort?.<span class="hljs-title function_">on</span>(<span class="hljs-strin
 library.loadDocument() → +N МБ на документ (весь PDF в WASM heap)
 page.render()         → +widthPx × heightPx × 4 байта RGBA bitmap
                           A4 @ 200dpi = 1240×1754 = ~8.7 МБ
-document.destroy()    → освобождает память документа
+page.close()          → освобождает страницу и её text page
+document.destroy()    → освобождает документ и оставшиеся открытые страницы
 </code></pre>
 <pre class="hljs"><code><span class="hljs-comment">// Расчёт потребления памяти для планирования</span>
 <span class="hljs-keyword">function</span> <span class="hljs-title function_">estimateMemoryMB</span>(<span class="hljs-params">
@@ -16021,8 +16039,13 @@ PDF.js + canvas:
   <span class="hljs-keyword">try</span> {
     <span class="hljs-keyword">const</span> sizes = <span class="hljs-keyword">new</span> <span class="hljs-title class_">Map</span>&lt;<span class="hljs-built_in">string</span>, <span class="hljs-built_in">number</span>&gt;();
     <span class="hljs-keyword">for</span> (<span class="hljs-keyword">const</span> page <span class="hljs-keyword">of</span> <span class="hljs-variable language_">document</span>.<span class="hljs-title function_">pages</span>()) {
-      <span class="hljs-keyword">const</span> key = <span class="hljs-string">`<span class="hljs-subst">${page.width.toFixed(<span class="hljs-number">0</span>)}</span>×<span class="hljs-subst">${page.height.toFixed(<span class="hljs-number">0</span>)}</span>`</span>;
-      sizes.<span class="hljs-title function_">set</span>(key, (sizes.<span class="hljs-title function_">get</span>(key) ?? <span class="hljs-number">0</span>) + <span class="hljs-number">1</span>);
+      <span class="hljs-keyword">try</span> {
+        <span class="hljs-keyword">const</span> { originalWidth, originalHeight } = page.<span class="hljs-title function_">getOriginalSize</span>();
+        <span class="hljs-keyword">const</span> key = <span class="hljs-string">`<span class="hljs-subst">${originalWidth.toFixed(<span class="hljs-number">0</span>)}</span>×<span class="hljs-subst">${originalHeight.toFixed(<span class="hljs-number">0</span>)}</span>`</span>;
+        sizes.<span class="hljs-title function_">set</span>(key, (sizes.<span class="hljs-title function_">get</span>(key) ?? <span class="hljs-number">0</span>) + <span class="hljs-number">1</span>);
+      } <span class="hljs-keyword">finally</span> {
+        page.<span class="hljs-title function_">close</span>();
+      }
     }
     <span class="hljs-comment">// ✅ Адаптировать рендеринг под каждую страницу индивидуально</span>
     <span class="hljs-keyword">for</span> (<span class="hljs-keyword">const</span> [size, count] <span class="hljs-keyword">of</span> sizes) {
@@ -16075,7 +16098,7 @@ PDF.js + canvas:
 </span>): <span class="hljs-title class_">Promise</span>&lt;<span class="hljs-built_in">string</span>[]&gt; {
   <span class="hljs-comment">// Сначала получить pageCount</span>
   <span class="hljs-keyword">const</span> docForCount = <span class="hljs-keyword">await</span> library.<span class="hljs-title function_">loadDocument</span>(pdfBuffer);
-  <span class="hljs-keyword">const</span> pageCount = docForCount.<span class="hljs-property">pageCount</span>;
+  <span class="hljs-keyword">const</span> pageCount = docForCount.<span class="hljs-title function_">getPageCount</span>();
   docForCount.<span class="hljs-title function_">destroy</span>();
 
   <span class="hljs-keyword">const</span> <span class="hljs-attr">allTexts</span>: <span class="hljs-built_in">string</span>[] = [];
@@ -16087,7 +16110,12 @@ PDF.js + canvas:
     <span class="hljs-keyword">try</span> {
       <span class="hljs-keyword">const</span> end = <span class="hljs-title class_">Math</span>.<span class="hljs-title function_">min</span>(start + chunkSize, pageCount);
       <span class="hljs-keyword">for</span> (<span class="hljs-keyword">let</span> i = start; i &lt; end; i++) {
-        allTexts.<span class="hljs-title function_">push</span>(<span class="hljs-variable language_">document</span>.<span class="hljs-title function_">getPage</span>(i).<span class="hljs-title function_">getText</span>());
+        <span class="hljs-keyword">const</span> page = <span class="hljs-variable language_">document</span>.<span class="hljs-title function_">getPage</span>(i);
+        <span class="hljs-keyword">try</span> {
+          allTexts.<span class="hljs-title function_">push</span>(page.<span class="hljs-title function_">getText</span>());
+        } <span class="hljs-keyword">finally</span> {
+          page.<span class="hljs-title function_">close</span>();
+        }
       }
     } <span class="hljs-keyword">finally</span> {
       <span class="hljs-variable language_">document</span>.<span class="hljs-title function_">destroy</span>(); <span class="hljs-comment">// ✅ освобождаем WASM heap после каждого chunk</span>
@@ -16098,7 +16126,7 @@ PDF.js + canvas:
 }
 </code></pre>
 <h3 id="m16-граничные-случаи-где-ломается" tabindex="-1">Граничные случаи — где ломается</h3>
-<p><strong>WASM linear memory exhausted.</strong> При обработке очень большого PDF (&gt;100MB) или нескольких параллельных документов — WASM heap может исчерпаться. Симптом: <code>RuntimeError: memory access out of bounds</code>. Решение: уменьшить параллелизм и число страниц в работе, вызывать <code>destroy()</code> после документа; <code>--max-old-space-size</code> здесь не поможет — это лимит JS heap V8, а не линейной памяти WASM.</p>
+<p><strong>WASM linear memory exhausted.</strong> При обработке очень большого PDF (&gt;100MB) или нескольких параллельных документов — WASM heap может исчерпаться. Симптом: <code>RuntimeError: memory access out of bounds</code>. Решение: уменьшить параллелизм и число страниц в работе, вызывать <code>page.close()</code> после страницы и <code>destroy()</code> после документа; <code>--max-old-space-size</code> здесь не поможет — это лимит JS heap V8, а не линейной памяти WASM.</p>
 <p><strong>Sharp + RGBA channels mismatch.</strong> PDFium отдаёт 4 канала (RGBA). Sharp ожидает явно <code>channels: 4</code>. Если передать raw bitmap без указания каналов — Sharp неправильно интерпретирует данные.</p>
 <pre class="hljs"><code><span class="hljs-comment">// ❌ Sharp не знает размерность</span>
 <span class="hljs-title function_">sharp</span>(opts.<span class="hljs-property">data</span>).<span class="hljs-title function_">png</span>()
@@ -16197,9 +16225,9 @@ Text extraction: PDFium.getText() + PUA-диагностика
 <p><strong>Выглядит правильно:</strong> изолированно, нет глобального состояния.</p>
 <p><strong>Почему ошибка:</strong> каждый <code>PDFiumLibrary.init()</code> загружает 10 МБ WASM бинарь и тратит 500ms–1s. При 100 req/s → 100 инициализаций в секунду = недостижимо. Singleton или Worker с одной инициализацией — обязательно.</p>
 <hr>
-<h3 id="m16-не-вызывать-document-destroy" tabindex="-1">«Не вызывать document.destroy()»</h3>
+<h3 id="m16-не-вызывать-document-destroy-и-page-close" tabindex="-1">«Не вызывать document.destroy() и page.close()»</h3>
 <p><strong>Выглядит правильно:</strong> JS GC сам освободит.</p>
-<p><strong>Почему ошибка:</strong> GC управляет JS heap. WASM linear memory — отдельная область. <code>PDFiumDocument</code> в JS heap = маленький объект-обёртка. Реальная память документа в WASM не освобождается без явного <code>destroy()</code>. Утечка видна только в WASM heap profiler, не в стандартном Node.js мониторинге.</p>
+<p><strong>Почему ошибка:</strong> GC управляет JS heap. WASM linear memory — отдельная область. <code>PDFiumDocument</code> в JS heap = маленький объект-обёртка. Реальная память документа и страниц в WASM не освобождается без явных <code>page.close()</code> и <code>document.destroy()</code>. В 3.x <code>page.render()</code> больше не закрывает страницу сам. Утечка видна только в WASM heap profiler, не в стандартном Node.js мониторинге.</p>
 <hr>
 <h3 id="m16-рендерить-в-main-thread-без-worker" tabindex="-1">«Рендерить в main thread без Worker»</h3>
 <p><strong>Выглядит правильно:</strong> проще, меньше кода.</p>
@@ -16222,7 +16250,7 @@ worker.<span class="hljs-title function_">postMessage</span>({ <span class="hljs
 <h2 id="m16-anti-checklist" tabindex="-1">Anti-checklist ☠️</h2>
 <ul>
 <li>[ ] Инициализировать PDFiumLibrary на каждый запрос — 10 MB WASM + ~500ms cold start</li>
-<li>[ ] Не вызывать document.destroy() — WASM heap не освобождается GC</li>
+<li>[ ] Не вызывать document.destroy() и page.close() — WASM heap не освобождается GC, а render() в 3.x не закрывает страницу сам</li>
 <li>[ ] Рендерить в main thread без Worker — блокирует event loop на 100-500ms</li>
 <li>[ ] Передавать Buffer через postMessage без transferList — 8 MB копирование на каждый рендер</li>
 <li>[ ] Игнорировать холодный старт в Serverless — 1.5s до первого ответа</li>
@@ -16236,7 +16264,7 @@ worker.<span class="hljs-title function_">postMessage</span>({ <span class="hljs
 </blockquote>
 <p>Хорошая формулировка:</p>
 <blockquote>
-<p>«Реализуй TypeScript класс <code>PdfRenderService</code> с методами: <code>init(): Promise&lt;void&gt;</code> (инициализация singleton PDFiumLibrary из @hyzyla/pdfium 3.0.1 + Worker pool из 2 воркеров), <code>renderPage(pdfBuffer: Buffer, pageIndex: number, opts: {dpi: number, format: 'webp'|'png', maxDimPx: number}): Promise&lt;Buffer&gt;</code> (рендер через Worker, zero-copy transfer), <code>destroy(): Promise&lt;void&gt;</code>. Рендер-функция: Sharp 0.35.6, raw RGBA 4 channels, resize fit:inside withoutEnlargement. При ошибке Worker — логировать и перезапускать воркер. Экспортировать singleton экземпляр.»</p>
+<p>«Реализуй TypeScript класс <code>PdfRenderService</code> с методами: <code>init(): Promise&lt;void&gt;</code> (инициализация singleton PDFiumLibrary из @hyzyla/pdfium 3.0.1 + Worker pool из 2 воркеров), <code>renderPage(pdfBuffer: Buffer, pageIndex: number, opts: {dpi: number, format: 'webp'|'png', maxDimPx: number}): Promise&lt;Buffer&gt;</code> (рендер через Worker, zero-copy transfer; <code>page.close()</code> в finally, <code>document.destroy()</code> в finally, размеры страницы — через <code>page.getOriginalSize()</code>), <code>destroy(): Promise&lt;void&gt;</code>. Рендер-функция: Sharp 0.35.6, raw RGBA 4 channels, resize fit:inside withoutEnlargement. При ошибке Worker — логировать и перезапускать воркер. Экспортировать singleton экземпляр.»</p>
 </blockquote>
 <p>Формула: версии + Worker + zero-copy + error recovery + singleton.</p>
 <hr>
@@ -16247,7 +16275,7 @@ worker.<span class="hljs-title function_">postMessage</span>({ <span class="hljs
 </blockquote>
 <p>Хорошая формулировка:</p>
 <blockquote>
-<p>«Реализуй TypeScript функцию <code>extractPdfText(library: PDFiumLibrary, buffer: Buffer): Promise&lt;ExtractResult&gt;</code>. Тип <code>ExtractResult</code>: <code>{ pages: {num: number, text: string}[], encoding: 'ok'|'broken'|'empty', totalChars: number }</code>. Логика encoding detection: если &gt;5% символов в диапазоне U+E000–U+F8FF (Private Use Area) → ‘broken’. Если totalChars &lt; 10 × pageCount → ‘empty’. Иначе → ‘ok’. При broken или empty — не выбрасывать ошибку, возвращать результат с соответствующим статусом. Обязательно document.destroy() в finally.»</p>
+<p>«Реализуй TypeScript функцию <code>extractPdfText(library: PDFiumLibrary, buffer: Buffer): Promise&lt;ExtractResult&gt;</code>. Тип <code>ExtractResult</code>: <code>{ pages: {num: number, text: string}[], encoding: 'ok'|'broken'|'empty', totalChars: number }</code>. Логика encoding detection: если &gt;5% символов в диапазоне U+E000–U+F8FF (Private Use Area) → ‘broken’. Если totalChars &lt; 10 × pageCount → ‘empty’. Иначе → ‘ok’. При broken или empty — не выбрасывать ошибку, возвращать результат с соответствующим статусом. Обязательно <code>page.close()</code> после каждой страницы и <code>document.destroy()</code> в finally; число страниц — <code>document.getPageCount()</code>.»</p>
 </blockquote>
 <p>Формула: тип возврата + PUA диагностика + статус без исключения + memory cleanup.</p>
 <hr>
@@ -16258,7 +16286,7 @@ worker.<span class="hljs-title function_">postMessage</span>({ <span class="hljs
 </blockquote>
 <p>Хорошая формулировка:</p>
 <blockquote>
-<p>«Реализуй TypeScript функцию <code>batchRenderPdfs(inputs: {id: string, buffer: Buffer}[], opts: {dpi: number, format: 'webp'|'png', concurrency: number}): AsyncGenerator&lt;{id: string, pageIndex: number, image: Buffer}|{id: string, error: string}&gt;</code>. Использовать @hyzyla/pdfium singleton library. Concurrency: не более opts.concurrency документов одновременно. Каждая страница — отдельный yield. Ошибка одного документа не прерывает обработку остальных — yield error объект. document.destroy() после каждого документа независимо от ошибок.»</p>
+<p>«Реализуй TypeScript функцию <code>batchRenderPdfs(inputs: {id: string, buffer: Buffer}[], opts: {dpi: number, format: 'webp'|'png', concurrency: number}): AsyncGenerator&lt;{id: string, pageIndex: number, image: Buffer}|{id: string, error: string}&gt;</code>. Использовать @hyzyla/pdfium singleton library. Concurrency: не более opts.concurrency документов одновременно. Каждая страница — отдельный yield; после страницы <code>page.close()</code>, после документа <code>document.destroy()</code> независимо от ошибок; число страниц — <code>document.getPageCount()</code>. Ошибка одного документа не прерывает обработку остальных — yield error объект.»</p>
 </blockquote>
 <p>Формула: AsyncGenerator + concurrency control + partial failure handling + cleanup.</p>
 <hr>
@@ -16267,6 +16295,8 @@ worker.<span class="hljs-title function_">postMessage</span>({ <span class="hljs
 <ul>
 <li>[ ] <code>PDFiumLibrary.init()</code> вызывается один раз — singleton или Worker init</li>
 <li>[ ] <code>document.destroy()</code> в <code>finally</code> блоке — без исключений</li>
+<li>[ ] <code>page.close()</code> в <code>finally</code> после работы со страницей (особенно в обходе больших PDF)</li>
+<li>[ ] API 3.x: <code>getPageCount()</code>, <code>getOriginalSize()</code>, асинхронный <code>page.render()</code>; координат текста в обёртке нет</li>
 <li>[ ] Cold start учтён: eager init при старте сервера если SLA &lt; 1s</li>
 <li>[ ] При Serverless — Provisioned Concurrency или альтернатива</li>
 </ul>
@@ -17526,7 +17556,7 @@ strings бесполезными — они только добавляют over
 </tr>
 <tr>
 <td style="text-align:left">pg-boss</td>
-<td style="text-align:left">12.41.0</td>
+<td style="text-align:left">12.42.1</td>
 <td style="text-align:left">декабрь 2026</td>
 </tr>
 <tr>
@@ -17602,8 +17632,8 @@ Exactly-once эффект = at-least-once + идемпотентный обра�
 </tr>
 <tr>
 <td style="text-align:left">FlowProducer / DAG</td>
-<td style="text-align:left">✅ Нативно</td>
-<td style="text-align:left">❌ Вручную</td>
+<td style="text-align:left">✅ Нативно (FlowProducer)</td>
+<td style="text-align:left">✅ <code>flow()</code> + зависимости</td>
 </tr>
 <tr>
 <td style="text-align:left">Cron scheduling</td>
@@ -17628,12 +17658,12 @@ Exactly-once эффект = at-least-once + идемпотентный обра�
 </tbody>
 </table>
 <p><strong>Правило:</strong></p>
-<pre class="hljs"><code>Высокий throughput + DAG + нужен отдельный Redis → BullMQ
-Уже есть Postgres + exactly-once + нет Redis → pg-boss
+<pre class="hljs"><code>Высокий throughput (10K–100K job/s) + сложный DAG + готовый Redis → BullMQ
+Уже есть Postgres + атомарная постановка в транзакции с БД + нет Redis → pg-boss
 Финансовые операции + enqueue в транзакции → pg-boss
 AI document pipeline + parallel processing → BullMQ
 </code></pre>
-<p><strong>Практический вывод для архитектора:</strong> pg-boss — недооценённый выбор. Если в стеке уже есть Postgres (а он обычно есть) — добавлять Redis только ради очереди не всегда оправдано. BullMQ оправдан когда нужен FlowProducer, высокий throughput или Redis уже в стеке.</p>
+<p><strong>Практический вывод для архитектора:</strong> pg-boss — недооценённый выбор. Если в стеке уже есть Postgres (а он обычно есть) — добавлять Redis только ради очереди не всегда оправдано. BullMQ оправдан когда нужен высокий throughput, сложный DAG со своим UI или Redis уже в стеке.</p>
 <hr>
 <h2 id="m18-2-bullmq-архитектура-и-lifecycle-задачи" tabindex="-1">2. BullMQ: архитектура и lifecycle задачи</h2>
 <h3 id="m18-состояния-задачи" tabindex="-1">Состояния задачи</h3>
@@ -18282,17 +18312,25 @@ boss.<span class="hljs-title function_">on</span>(<span class="hljs-string">&#x2
 <span class="hljs-comment">// Таблицы: pgboss.job, pgboss.archive, pgboss.schedule</span>
 </code></pre>
 <h3 id="m18-transactional-enqueue-главное-преимущество" tabindex="-1">Transactional enqueue: главное преимущество</h3>
-<pre class="hljs"><code><span class="hljs-keyword">import</span> { <span class="hljs-title class_">PgBoss</span> } <span class="hljs-keyword">from</span> <span class="hljs-string">&#x27;pg-boss&#x27;</span>;
+<p>В pg-boss 12.42 операции <code>send()</code>, <code>insert()</code>, <code>fetch()</code>, <code>complete()</code> принимают <strong>per-call</strong> опцию <code>db</code> — адаптер с одним методом <code>executeSql(text, values)</code>. Это не опция конструктора: <code>new PgBoss({ db })</code> подменяет пул соединений pg-boss целиком и к транзакции приложения отношения не имеет.</p>
+<p>Для ORM есть официальные адаптеры <code>fromKnex(trx)</code>, <code>fromKysely(trx)</code>, <code>fromDrizzle(tx, sql)</code> и <code>fromPrisma(tx)</code> — они тоже передаются в <code>{ db }</code> конкретного вызова. В курсе выбран вариант без ORM: пример ниже уже на <code>pg Pool</code>, поэтому адаптер — три строки поверх checked-out клиента.</p>
+<pre class="hljs"><code><span class="hljs-keyword">import</span> { <span class="hljs-title class_">PgBoss</span>, <span class="hljs-keyword">type</span> <span class="hljs-title class_">Db</span> } <span class="hljs-keyword">from</span> <span class="hljs-string">&#x27;pg-boss&#x27;</span>;
 <span class="hljs-keyword">import</span> { <span class="hljs-title class_">Pool</span> } <span class="hljs-keyword">from</span> <span class="hljs-string">&#x27;pg&#x27;</span>;
 
 <span class="hljs-keyword">const</span> pool = <span class="hljs-keyword">new</span> <span class="hljs-title class_">Pool</span>({ <span class="hljs-attr">connectionString</span>: process.<span class="hljs-property">env</span>.<span class="hljs-property">DATABASE_URL</span> });
-<span class="hljs-comment">// db — адаптер БД (pg-boss 12: Drizzle/Knex/Kysely/Prisma), прямого { tx } нет.</span>
-<span class="hljs-comment">// Транзакционная постановка достигается только если db-адаптер разделяет</span>
-<span class="hljs-comment">// транзакцию с бизнес-записью ниже (адаптер строится на том же соединении).</span>
-<span class="hljs-keyword">const</span> boss = <span class="hljs-keyword">new</span> <span class="hljs-title class_">PgBoss</span>({ db });
+<span class="hljs-keyword">const</span> boss = <span class="hljs-keyword">new</span> <span class="hljs-title class_">PgBoss</span>({ <span class="hljs-attr">connectionString</span>: process.<span class="hljs-property">env</span>.<span class="hljs-property">DATABASE_URL</span> });
 
-<span class="hljs-comment">// ✅ Задача создаётся в той же транзакции что и бизнес-данные</span>
-<span class="hljs-comment">// Если транзакция откатится — задача тоже откатится</span>
+<span class="hljs-comment">// На старте приложения: схема, очередь и воркер (см. ниже)</span>
+<span class="hljs-keyword">await</span> boss.<span class="hljs-title function_">start</span>();
+<span class="hljs-keyword">await</span> boss.<span class="hljs-title function_">createQueue</span>(<span class="hljs-string">&#x27;send-order-confirmation&#x27;</span>, {
+  <span class="hljs-attr">deleteAfterSeconds</span>: <span class="hljs-number">60</span> * <span class="hljs-number">60</span> * <span class="hljs-number">24</span> * <span class="hljs-number">7</span>,
+  <span class="hljs-attr">retryLimit</span>: <span class="hljs-number">3</span>,
+  <span class="hljs-attr">retryBackoff</span>: <span class="hljs-literal">true</span>,
+  <span class="hljs-attr">expireInSeconds</span>: <span class="hljs-number">60</span>,
+});
+
+<span class="hljs-comment">// ✅ Задача создаётся в той же транзакции, что и бизнес-данные.</span>
+<span class="hljs-comment">// Если транзакция откатится — задача тоже откатится.</span>
 <span class="hljs-keyword">async</span> <span class="hljs-keyword">function</span> <span class="hljs-title function_">createOrderAndEnqueue</span>(<span class="hljs-params">
   <span class="hljs-attr">orderData</span>: <span class="hljs-title class_">OrderData</span>
 </span>): <span class="hljs-title class_">Promise</span>&lt;<span class="hljs-built_in">string</span>&gt; {
@@ -18307,11 +18345,21 @@ boss.<span class="hljs-title function_">on</span>(<span class="hljs-string">&#x2
     );
     <span class="hljs-keyword">const</span> orderId = rows[<span class="hljs-number">0</span>].<span class="hljs-property">id</span>;
 
-    <span class="hljs-comment">// 2. Поставить задачу в ТОЙ ЖЕ транзакции</span>
-    <span class="hljs-comment">// Задача появится в очереди ТОЛЬКО если транзакция закоммитится.</span>
-    <span class="hljs-comment">// SendOptions опции tx не содержит: boss.send вызывается без неё,</span>
-    <span class="hljs-comment">// транзакционность обеспечивает db-адаптер из заголовка примера.</span>
-    <span class="hljs-keyword">await</span> boss.<span class="hljs-title function_">send</span>(<span class="hljs-string">&#x27;send-order-confirmation&#x27;</span>, { orderId });
+    <span class="hljs-comment">// 2. Адаптер pg-boss поверх ЭТОГО ЖЕ client: SQL уходит в открытой транзакции</span>
+    <span class="hljs-keyword">const</span> <span class="hljs-attr">txDb</span>: <span class="hljs-title class_">Db</span> = {
+      <span class="hljs-keyword">async</span> <span class="hljs-title function_">executeSql</span>(<span class="hljs-params">text, values</span>) {
+        <span class="hljs-keyword">const</span> result = <span class="hljs-keyword">await</span> client.<span class="hljs-title function_">query</span>(text, values ?? []);
+        <span class="hljs-keyword">return</span> { <span class="hljs-attr">rows</span>: result.<span class="hljs-property">rows</span> };
+      },
+    };
+
+    <span class="hljs-comment">// 3. Поставить задачу в той же транзакции через per-call { db }</span>
+    <span class="hljs-keyword">const</span> jobId = <span class="hljs-keyword">await</span> boss.<span class="hljs-title function_">send</span>(
+      <span class="hljs-string">&#x27;send-order-confirmation&#x27;</span>,
+      { orderId },
+      { <span class="hljs-attr">db</span>: txDb },
+    );
+    <span class="hljs-keyword">if</span> (!jobId) <span class="hljs-keyword">throw</span> <span class="hljs-keyword">new</span> <span class="hljs-title class_">Error</span>(<span class="hljs-string">&#x27;pg-boss не вернул jobId&#x27;</span>);
 
     <span class="hljs-keyword">await</span> client.<span class="hljs-title function_">query</span>(<span class="hljs-string">&#x27;COMMIT&#x27;</span>);
     <span class="hljs-keyword">return</span> orderId;
@@ -18323,6 +18371,7 @@ boss.<span class="hljs-title function_">on</span>(<span class="hljs-string">&#x2
   }
 }
 </code></pre>
+<p>Для Drizzle тот же вызов выглядит как <code>boss.send('send-order-confirmation', { orderId }, { db: fromDrizzle(tx, sql) })</code>; для Knex — <code>fromKnex(trx)</code>. В конструктор <code>new PgBoss({ ... })</code> адаптер транзакции не передаётся. <code>fromKysely</code> и <code>fromPrisma</code> нельзя ставить в конструктор при <code>migrate: true</code> или <code>supervise: true</code> (оба включены по умолчанию): их драйверы не переносят multi-statement SQL pg-boss при старте.</p>
 <h3 id="m18-worker-в-pg-boss" tabindex="-1">Worker в pg-boss</h3>
 <pre class="hljs"><code><span class="hljs-keyword">interface</span> <span class="hljs-title class_">SendEmailData</span> {
   <span class="hljs-attr">orderId</span>: <span class="hljs-built_in">string</span>;
@@ -18371,6 +18420,13 @@ boss.<span class="hljs-title function_">on</span>(<span class="hljs-string">&#x2
   <span class="hljs-string">&#x27;0 9 * * *&#x27;</span>,    <span class="hljs-comment">// каждый день в 09:00</span>
   { <span class="hljs-attr">reportType</span>: <span class="hljs-string">&#x27;daily&#x27;</span> }
 );
+
+<span class="hljs-comment">// DAG в pg-boss: зависимости между задачами через flow()</span>
+<span class="hljs-keyword">const</span> flowIds = <span class="hljs-keyword">await</span> boss.<span class="hljs-title function_">flow</span>([
+  { <span class="hljs-attr">ref</span>: <span class="hljs-string">&#x27;extract&#x27;</span>, <span class="hljs-attr">name</span>: <span class="hljs-string">&#x27;pdf-extract&#x27;</span>, <span class="hljs-attr">data</span>: { documentId } },
+  { <span class="hljs-attr">ref</span>: <span class="hljs-string">&#x27;summarize&#x27;</span>, <span class="hljs-attr">name</span>: <span class="hljs-string">&#x27;llm-summarize&#x27;</span>, <span class="hljs-attr">data</span>: { documentId }, <span class="hljs-attr">dependsOn</span>: [<span class="hljs-string">&#x27;extract&#x27;</span>] },
+]);
+<span class="hljs-comment">// flowIds — словарь { ref: jobId }; очередь-зависимость стартует после завершения родителя</span>
 </code></pre>
 <h3 id="m18-мониторинг-через-sql" tabindex="-1">Мониторинг через SQL</h3>
 <pre class="hljs"><code><span class="hljs-comment">-- Активные задачи</span>
@@ -18560,7 +18616,7 @@ app.<span class="hljs-title function_">get</span>(<span class="hljs-string">&#x2
   }),
 });
 
-<span class="hljs-keyword">await</span> sdk.<span class="hljs-title function_">start</span>();
+sdk.<span class="hljs-title function_">start</span>();
 
 <span class="hljs-comment">// bullmq-otel 2.x: класс BullMQOtel реализует telemetry-интерфейс BullMQ</span>
 <span class="hljs-comment">// и передаётся опцией telemetry в Queue/Worker, а не в NodeSDK.instrumentations</span>
@@ -18752,7 +18808,7 @@ latency (DOCX ~200ms, 50-страничный PDF ~15s). FlowProducer держи
 <hr>
 <h3 id="m18-pg-boss-постановка-задачи-вне-транзакции-для-критических-операций" tabindex="-1">«pg-boss: постановка задачи вне транзакции для критических операций»</h3>
 <p><strong>Выглядит правильно:</strong> <code>boss.send()</code> вне транзакции проще.</p>
-<p><strong>Почему ошибка:</strong> если бизнес-данные записаны, а задача не попала в очередь (сбой между двумя операциями) — данные есть, обработки нет. Phantom record. Для финансовых и критических операций задача пишется в той же транзакции через db-адаптер БД (<code>new PgBoss({ db })</code>, адаптер той же транзакции; прямого <code>{ tx }</code> нет). Это даёт атомарную постановку, но не exactly-once выполнения: доставка остаётся at-least-once, поэтому обработчик обязан быть идемпотентным по ключу.</p>
+<p><strong>Почему ошибка:</strong> если бизнес-данные записаны, а задача не попала в очередь (сбой между двумя операциями) — данные есть, обработки нет. Phantom record. Для финансовых и критических операций задача пишется в той же транзакции через per-call адаптер (<code>boss.send('queue', data, { db: fromKnex(trx) })</code> или свой <code>Db</code> с <code>executeSql</code> поверх checked-out <code>pg</code> client). <code>new PgBoss({ db })</code> для этого не подходит: он подменяет пул соединений pg-boss, а не привязывается к транзакции. Это даёт атомарную постановку, но не exactly-once выполнения: доставка остаётся at-least-once, поэтому обработчик обязан быть идемпотентным по ключу.</p>
 <hr>
 <h3 id="m18-concurrency-1-для-io-bound-задач" tabindex="-1">«concurrency = 1 для IO-bound задач»</h3>
 <p><strong>Выглядит правильно:</strong> консервативно, надёжно.</p>
@@ -18814,9 +18870,9 @@ latency (DOCX ~200ms, 50-страничный PDF ~15s). FlowProducer держи
 </blockquote>
 <p>Хорошая формулировка:</p>
 <blockquote>
-<p>«Реализуй TypeScript функцию <code>createDocumentAndEnqueue(data: {userId: string, pdfBuffer: Buffer, filename: string}): Promise&lt;{documentId: string, jobId: string}&gt;</code>. Использовать pg-boss 12.41.0 + pg Pool. boss создан как <code>new PgBoss({ db })</code>, где db — адаптер БД (Drizzle/Knex/Kysely/Prisma) той же транзакции; прямого <code>{ tx }</code> нет, boss.send вызывается без опции tx. Алгоритм: 1) BEGIN транзакция через pg client; 2) INSERT в таблицу documents (userId, filename, status=‘pending’) RETURNING id (id брать как rows[0].id); 3) сохранить PDF в /tmp/{documentId}.pdf; 4) boss.send(‘process-document’, {documentId, pdfPath}) — та же транзакция через db-адаптер; 5) COMMIT. При ошибке — ROLLBACK + удалить временный файл если создан. Вернуть documentId и jobId. boss и pool — синглтоны из внешнего модуля.»</p>
+<p>«Реализуй TypeScript функцию <code>createDocumentAndEnqueue(data: {userId: string, pdfBuffer: Buffer, filename: string}): Promise&lt;{documentId: string, jobId: string}&gt;</code>. Использовать pg-boss 12.42.1 + pg Pool. boss — синглтон <code>new PgBoss({ connectionString })</code>; транзакционная постановка — per-call опция <code>{ db }</code> с адаптером <code>Db</code> (<code>{ executeSql }</code> поверх checked-out client) либо официальным <code>fromKnex</code>/<code>fromKysely</code>/<code>fromDrizzle</code>/<code>fromPrisma</code> в ORM-проекте; в конструктор <code>db</code> для транзакции не передавать, прямого <code>{ tx }</code> нет. Алгоритм: 1) BEGIN через pg client; 2) INSERT в таблицу documents (userId, filename, status=‘pending’) RETURNING id (id брать как rows[0].id); 3) сохранить PDF в /tmp/{documentId}.pdf; 4) <code>const jobId = await boss.send('process-document', {documentId, pdfPath}, { db: txDb })</code>, проверить <code>jobId !== null</code>; 5) COMMIT. При ошибке — ROLLBACK + удалить временный файл если создан. Вернуть documentId и jobId. boss и pool — синглтоны из внешнего модуля.»</p>
 </blockquote>
-<p>Формула: точный алгоритм с db-адаптером той же транзакции + rollback cleanup + file cleanup + синглтоны.</p>
+<p>Формула: точный алгоритм с per-call db-адаптером той же транзакции + rollback cleanup + file cleanup + синглтоны.</p>
 <hr>
 <h2 id="m18-чеклист-архитектора" tabindex="-1">Чеклист архитектора</h2>
 <h3 id="m18-bullmq-конфигурация" tabindex="-1">BullMQ конфигурация</h3>
@@ -18839,7 +18895,7 @@ latency (DOCX ~200ms, 50-страничный PDF ~15s). FlowProducer держи
 </ul>
 <h3 id="m18-pg-boss" tabindex="-1">pg-boss</h3>
 <ul>
-<li>[ ] Критические задачи создаются в одной транзакции с данными через db-адаптер БД (<code>new PgBoss({ db })</code>; прямого <code>{ tx }</code> нет)</li>
+<li>[ ] Критические задачи создаются в одной транзакции с данными через per-call <code>{ db: adapter }</code> (<code>Db.executeSql</code> или <code>fromKnex</code>/<code>fromDrizzle</code>/<code>fromKysely</code>/<code>fromPrisma</code>); <code>new PgBoss({ db })</code> — это подмена пула, не транзакция</li>
 <li>[ ] <code>boss.stop()</code> вызывается при shutdown</li>
 </ul>
 <h3 id="m18-observability" tabindex="-1">Observability</h3>
@@ -19570,7 +19626,7 @@ app.<span class="hljs-title function_">post</span>(<span class="hljs-string">&#x
   <span class="hljs-keyword">return</span> <span class="hljs-literal">null</span>;
 }
 </code></pre>
-<p><strong>Практический вывод для архитектора:</strong> Jitter — не опциональная красота. Без jitter все инстанции сервиса retry одновременно после сбоя → новый шторм запросов → новый сбой. <code>randomize: true</code> в p-retry или ручной <code>(Math.random() * 2 - 1) * 0.3 * base</code> (±30%) — обязателен для любых retry в multi-instance деплоях.</p>
+<p><strong>Практический вывод для архитектора:</strong> Jitter — не опциональная красота. Без jitter все инстанции сервиса retry одновременно после сбоя → новый шторм запросов → новый сбой. <code>randomize: true</code> в p-retry 9 (множитель таймаута 1–2×) или ручной <code>(Math.random() * 2 - 1) * 0.3 * base</code> (±30%) — обязателен для любых retry в multi-instance деплоях.</p>
 <hr>
 <h2 id="m19-6-circuit-breaker" tabindex="-1">6. Circuit breaker</h2>
 <h3 id="m19-модель-circuit-breaker" tabindex="-1">Модель Circuit Breaker</h3>
@@ -19952,15 +20008,15 @@ app.<span class="hljs-title function_">get</span>(<span class="hljs-string">&#x2
         req.<span class="hljs-property">url</span> === <span class="hljs-string">&#x27;/health&#x27;</span> || req.<span class="hljs-property">url</span> === <span class="hljs-string">&#x27;/metrics&#x27;</span>,
     }),
     <span class="hljs-keyword">new</span> <span class="hljs-title class_">UndiciInstrumentation</span>({
-      <span class="hljs-comment">// Добавить атрибуты к spans</span>
-      <span class="hljs-attr">requestHook</span>: <span class="hljs-function">(<span class="hljs-params">span, { request }</span>) =&gt;</span> {
-        span.<span class="hljs-title function_">setAttribute</span>(<span class="hljs-string">&#x27;http.request.body.size&#x27;</span>,
-          <span class="hljs-title class_">Buffer</span>.<span class="hljs-title function_">byteLength</span>(request.<span class="hljs-property">body</span>?.<span class="hljs-title function_">toString</span>() ?? <span class="hljs-string">&#x27;&#x27;</span>)
-        );
+      <span class="hljs-comment">// requestHook получает (span, request), а не { request }</span>
+      <span class="hljs-attr">requestHook</span>: <span class="hljs-function">(<span class="hljs-params">span, request</span>) =&gt;</span> {
+        span.<span class="hljs-title function_">setAttribute</span>(<span class="hljs-string">&#x27;http.request.custom_path&#x27;</span>, request.<span class="hljs-property">path</span>);
       },
     }),
   ],
 });
+
+sdk.<span class="hljs-title function_">start</span>();
 </code></pre>
 <hr>
 <h2 id="m19-10-supply-chain-axios-инцидент-2026" tabindex="-1">10. Supply chain: axios инцидент 2026</h2>
@@ -24736,7 +24792,7 @@ app.<span class="hljs-title function_">use</span>(<span class="hljs-function">(<
 </code></pre>
 <h3 id="m26-граничные-случаи-где-ломается-2" tabindex="-1">Граничные случаи — где ломается</h3>
 <p><strong><code>span.end()</code> в <code>finally</code></strong>: без <code>finally</code> span не закроется при исключении — memory leak и потеря данных о запросе.</p>
-<p><strong><code>metricReader</code> (singular) deprecated</strong>: опция <code>metricReader</code> помечена <code>@deprecated ... metricReaders instead</code> — использовать <code>metricReaders: []</code> (массив) для нескольких экспортеров.</p>
+<p><strong><code>metricReader</code> (singular) удалён в 0.302</strong>: в <code>NodeSDKConfiguration</code> осталась только опция <code>metricReaders</code> (массив <code>IMetricReader</code>). Для нескольких экспортеров передавайте несколько readers в массиве; singular-опция не работает.</p>
 <p><strong>Две ветки версий OTel JS</strong>: стабильные пакеты (<code>@opentelemetry/sdk-metrics</code>, <code>@opentelemetry/resources</code>) выходят как <code>3.x</code>, а experimental-пакеты (<code>@opentelemetry/sdk-node</code>, exporters) — как <code>0.302.x</code>; <code>@opentelemetry/auto-instrumentations-node</code> идёт отдельной веткой <code>0.84.x</code>. Обе ветки живут параллельно, ставить нужно согласованный набор.</p>
 <p><strong>OTel JS и TypeScript</strong>: начиная с 2.0.0 OTel JS требует TypeScript ≥ 5.0.4 и Node.js ≥ 18.19.0. Целевой ES2022.</p>
 <p><strong>Почему это важно архитектору:</strong> <code>--import</code> флаг (ESM) vs <code>--require</code> (CJS) — ошибка в выборе = auto-instrumentation не работает молча. Проверять через тестовый endpoint с заведомо известным span.</p>
@@ -24882,7 +24938,7 @@ pino-http middleware: игнорировать <code>/health</code>, customLogLe
 <p>«Создай <code>instrumentation.ts</code> для @opentelemetry/sdk-node 0.302.x.
 Resource: <a href="http://service.name">service.name</a>, service.version, deployment.environment из env vars.
 Trace exporter: OTLPTraceExporter на OTEL_EXPORTER_OTLP_ENDPOINT (default localhost:4318).
-Metric reader: PeriodicExportingMetricReader, 15s interval, массив <code>metricReaders</code> (не устаревший metricReader).
+Metric reader: PeriodicExportingMetricReader, 15s interval, массив <code>metricReaders</code> (singular-опции <code>metricReader</code> в 0.302 нет).
 Auto-instrumentations: http ✅, express ✅, pg ✅, ioredis ✅, fs ❌.
 Загружать через <code>--import</code> флаг до всех других импортов.
 В SIGTERM handler: <code>await sdk.shutdown()</code>.
@@ -32151,6 +32207,7 @@ self.<span class="hljs-title function_">addEventListener</span>(<span class="hlj
 }
 </code></pre>
 <h3 id="m38-vite-plugin-pwa-конфиг" tabindex="-1">vite-plugin-pwa конфиг</h3>
+<p>В <code>vite-plugin-pwa</code> 2.0.0 минимум Node.js 20.19.0; <code>@vite-pwa/assets-generator</code> — опциональный peer <code>^1 || ^2</code>; опции <code>strategies</code>, <code>srcDir</code>, <code>filename</code>, <code>registerType</code>, <code>injectRegister</code> и <code>injectManifest</code> в 2.0 не менялись и проверены по типам пакета.</p>
 <pre class="hljs"><code><span class="hljs-comment">// vite.config.ts</span>
 <span class="hljs-keyword">import</span> { defineConfig } <span class="hljs-keyword">from</span> <span class="hljs-string">&#x27;vite&#x27;</span>
 <span class="hljs-keyword">import</span> { <span class="hljs-title class_">VitePWA</span> } <span class="hljs-keyword">from</span> <span class="hljs-string">&#x27;vite-plugin-pwa&#x27;</span>
@@ -33187,6 +33244,7 @@ Metric бюджеты:
 <hr>
 <h2 id="m40-2-bundle-size-мониторинг" tabindex="-1">2. Bundle size мониторинг</h2>
 <h3 id="m40-bundlemon-pr-level-мониторинг" tabindex="-1">BundleMon — PR-level мониторинг</h3>
+<p>BundleMon 3.2.0 (Node.js ≥ 18) использует тот же формат конфига, что и 2.x: <code>path</code>, <code>friendlyName</code>, <code>maxSize</code>, <code>maxPercentIncrease</code> и <code>reportOutput: ['github', { checkRun, commitStatus, prComment }]</code> ниже проверены по типам и документации 3.2.0.</p>
 <p>Файл <code>bundlemon.config.json</code> — строгий JSON без комментариев:</p>
 <pre class="hljs"><code><span class="hljs-punctuation">{</span>
   <span class="hljs-attr">&quot;baseDir&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;./dist&quot;</span><span class="hljs-punctuation">,</span>
@@ -35376,7 +35434,7 @@ RETURN p.name
 </tr>
 <tr>
 <td style="text-align:left">Puppeteer</td>
-<td style="text-align:left">26.1.0</td>
+<td style="text-align:left">26.2.0</td>
 <td style="text-align:left">Chrome automation (одна из практик курса)</td>
 </tr>
 <tr>
@@ -43506,7 +43564,7 @@ HTTP заголовок: хэш или версия ресурса. Исполь
 <p><strong>Exact Match</strong> (<a href="#module-09">Модуль 09</a>, <a href="#module-13">Модуль 13</a>)
 Детерминированная метрика: 1.0 если predicted == expected (после strip()), иначе 0.0. Применима только когда ожидаемый вывод однозначен. Не требует LLM-вызовов. Основа Tier 1 evaluation — запускается на каждый коммит.</p>
 <p><strong>exactly-once</strong> (<a href="#module-18">Модуль 18</a>)
-Гарантия доставки: задача выполнится ровно один раз. Требует транзакционной атомарности между созданием задачи и бизнес-операцией. Реализуется через pg-boss с <code>{ tx: client }</code>. Redis-based очереди не поддерживают exactly-once нативно.</p>
+Строгая гарантия «задача выполнится ровно один раз». У pg-boss её нет: транзакционная постановка через per-call <code>{ db: adapter }</code> (<code>executeSql</code> или <code>fromKnex</code>/<code>fromKysely</code>/<code>fromDrizzle</code>/<code>fromPrisma</code>) делает атомарной связь бизнес-записи и постановки, но доставка остаётся at-least-once. Exactly-once эффект достигается идемпотентным обработчиком и дедуп-ключом. Redis-based очереди не поддерживают транзакционную постановку с БД нативно.</p>
 <h2 id="g-f" tabindex="-1">F</h2>
 <p><strong>Feature flag (фича-флаг)</strong> (<a href="#module-54">Модуль 54</a>)
 Переключатель поведения в production, меняемый без деплоя. Даёт разделение деплоя и включения, персидентный rollout и kill switch. Требует владельца и даты удаления в коде: флаг без них живёт вечно и блокирует рефакторинг. Не путать с версией API — «поддерживать оба формата» это версия с именем и сроком, а не булево значение.</p>
@@ -43891,7 +43949,7 @@ ISO 14289 стандарт доступного PDF (Tagged PDF). Требует
 <p><strong>PerformanceObserver</strong> (<a href="#module-33">Модуль 33</a>)
 Web API: асинхронная подписка на новые performance entries. Не блокирует main thread. Поддерживает <code>buffered: true</code> для получения ранних entries. Правильный способ мониторинга CWV в production.</p>
 <p><strong>PeriodicExportingMetricReader</strong> (<a href="#module-26">Модуль 26</a>)
-OTel компонент: собирает метрики с заданным интервалом (<code>exportIntervalMillis</code>) и отправляет в exporter. Заменяет устаревший <code>metricReader</code> (singular) — использовать <code>metricReaders: []</code> (массив).</p>
+OTel компонент: собирает метрики с заданным интервалом (<code>exportIntervalMillis</code>) и отправляет в exporter. В <code>@opentelemetry/sdk-node</code> 0.302 передаётся в массиве <code>metricReaders: []</code>; singular-опции <code>metricReader</code> в конфигурации нет.</p>
 <p><strong>Perplexity (PPL)</strong> (Модули 08–09)
 Метрика качества языковой модели: среднегеометрическое обратных вероятностей предсказания токенов на тестовом корпусе. Ниже = лучше. Используется для оценки деградации качества при квантизации: Q8_0 ≈ fp16 по PPL, Q4_K_M — умеренная деградация (≈1–3%), Q2_K — значительная. PPL не коррелирует напрямую с качеством на конкретных задачах — измеряй на своём датасете.</p>
 <p><strong>PHP-FIG</strong> (<a href="#module-03">Модуль 03</a>)
@@ -44056,7 +44114,7 @@ HTTP заголовок: указывает клиенту сколько жда
 <p><strong>SCAN</strong> (<a href="#module-20">Модуль 20</a>)
 Redis команда для итеративного обхода ключей. <code>SCAN cursor MATCH pattern COUNT count</code>. Не блокирует Redis — возвращает порцию ключей за итерацию. В отличие от <code>KEYS</code>: O(1) за вызов, безопасен в production.</p>
 <p><strong>schedule</strong> (<a href="#module-18">Модуль 18</a>)
-pg-boss метод для Cron задач: <code>boss.schedule('name', '0 9 * * *', data)</code>. Хранит расписание в <code>pgboss.schedule</code> таблице. BullMQ аналог: <code>queue.add('name', data, { repeat: { pattern: '0 9 * * *' } })</code>.</p>
+pg-boss метод для Cron задач: <code>boss.schedule('name', '0 9 * * *', data)</code>. Хранит расписание в <code>pgboss.schedule</code> таблице. BullMQ 6 аналог: <code>queue.upsertJobScheduler('name', { pattern: '0 9 * * *' }, { data })</code>.</p>
 <p><strong><a href="http://Schema.org">Schema.org</a></strong> (<a href="#module-30">Модуль 30</a>)
 Collaborative vocabulary (Google, Microsoft, Yahoo, Yandex): 800+ типов для semantic web. Полная онтология. Google поддерживает только subset (≈30 типов) для rich results.</p>
 <p><strong>screen reader</strong> (<a href="#module-32">Модуль 32</a>)
@@ -45059,12 +45117,12 @@ XML-формат метаданных встроенный в PDF как stream.
 <tr>
 <td><strong>BullMQ</strong></td>
 <td>&gt;1K задач/с, нужен DAG (FlowProducer), Redis уже в стеке; v6: repeat→Job Schedulers, ioredis ставится явно</td>
-<td>Нет Redis, нужен exactly-once</td>
+<td>Нет Redis, нужна атомарная постановка в транзакции с БД</td>
 <td>18</td>
 </tr>
 <tr>
 <td><strong>pg-boss</strong></td>
-<td>Есть Postgres, финансовые гарантии, exactly-once</td>
+<td>Есть Postgres, атомарная постановка задачи в транзакции с БД, идемпотентный обработчик</td>
 <td>&gt;5K задач/с, нужен DAG</td>
 <td>18</td>
 </tr>
@@ -46263,26 +46321,26 @@ XML-формат метаданных встроенный в PDF как stream.
 
 <span class="hljs-bullet">-</span> Postgres уже есть в стеке, Redis — нет
 <span class="hljs-bullet">-</span> Throughput: ~1000 задач/день (batch processing документов)
-<span class="hljs-bullet">-</span> Важна exactly-once гарантия (financial data)
+<span class="hljs-bullet">-</span> Важна атомарная постановка задачи в одной транзакции с данными (financial data)
 <span class="hljs-bullet">-</span> Нужен DAG-пайплайн (обработка → extraction → summarization)
 
 <span class="hljs-section">## Рассмотренные варианты</span>
 
 <span class="hljs-section">### Вариант A: BullMQ + Redis</span>
 
-<span class="hljs-strong">**Описание:**</span> BullMQ 5.x + Redis 7.x
+<span class="hljs-strong">**Описание:**</span> BullMQ 6.x + Redis 8.x
 
 <span class="hljs-strong">**Плюсы:**</span> DAG (FlowProducer), высокая производительность, Bull Board UI
-<span class="hljs-strong">**Минусы:**</span> Нужен Redis → ещё один сервис, at-least-once гарантия
+<span class="hljs-strong">**Минусы:**</span> Нужен Redis → ещё один сервис, at-least-once гарантия для обоих вариантов
 
 <span class="hljs-strong">**Ссылка на модуль:**</span> [<span class="hljs-string">Модуль 18 — Task Queues</span>](<span class="hljs-link">./18-task-queues/README.md#2-bullmq-архитектура-и-lifecycle-задачи</span>)
 
 <span class="hljs-section">### Вариант B: pg-boss</span>
 
-<span class="hljs-strong">**Описание:**</span> pg-boss 12.x на существующем Postgres
+<span class="hljs-strong">**Описание:**</span> pg-boss 12.42.1 на существующем Postgres
 
-<span class="hljs-strong">**Плюсы:**</span> Zero дополнительной инфраструктуры, exactly-once, транзакционный enqueue
-<span class="hljs-strong">**Минусы:**</span> Нет нативного DAG, ниже throughput (~1-5K job/s)
+<span class="hljs-strong">**Плюсы:**</span> Zero дополнительной инфраструктуры, атомарная постановка через per-call <span class="hljs-code">`{ db }`</span> (одна транзакция с данными), at-least-once доставка + идемпотентный обработчик
+<span class="hljs-strong">**Минусы:**</span> Ниже throughput (~1-5K job/s), меньше готового UI/мониторинга (SQL вместо Bull Board)
 
 <span class="hljs-strong">**Ссылка на модуль:**</span> [<span class="hljs-string">Модуль 18 — Task Queues</span>](<span class="hljs-link">./18-task-queues/README.md#7-pg-boss-очередь-без-redis</span>)
 
@@ -46292,16 +46350,16 @@ XML-формат метаданных встроенный в PDF как stream.
 
 <span class="hljs-strong">**Обоснование:**</span>
 <span class="hljs-bullet">-</span> Redis не было — добавлять ради очереди неоправданно
-<span class="hljs-bullet">-</span> Exactly-once важнее DAG для финансовых документов
+<span class="hljs-bullet">-</span> Атомарная постановка в одной транзакции с финансовым документом важнее готового UI
 <span class="hljs-bullet">-</span> 1000 задач/день &lt;&lt; 5000 задач/с порога pg-boss
 
-<span class="hljs-strong">**Ключевой trade-off:**</span> DAG (FlowProducer) придётся реализовать вручную
+<span class="hljs-strong">**Ключевой trade-off:**</span> сложный DAG проще на FlowProducer; в pg-boss — <span class="hljs-code">`flow()`</span> с меньшей обвязкой и без Bull Board
 
 <span class="hljs-section">## Последствия</span>
 
 <span class="hljs-strong">**Что изменилось:**</span>
 <span class="hljs-bullet">-</span> Вместо Redis — схема pgboss в существующем Postgres
-<span class="hljs-bullet">-</span> DAG pipeline реализован через ручное управление статусами (parent<span class="hljs-emphasis">_job_</span>id)
+<span class="hljs-bullet">-</span> DAG pipeline — через <span class="hljs-code">`flow()`</span> или ручное управление статусами; exactly-once эффект — идемпотентный обработчик
 
 <span class="hljs-strong">**Новые ограничения:**</span>
 <span class="hljs-bullet">-</span> Нет Bull Board — мониторинг через SQL запросы

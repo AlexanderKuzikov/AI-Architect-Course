@@ -443,7 +443,7 @@ app.use((req, res, next) => {
 
 **`span.end()` в `finally`**: без `finally` span не закроется при исключении — memory leak и потеря данных о запросе.
 
-**`metricReader` (singular) deprecated**: опция `metricReader` помечена `@deprecated ... metricReaders instead` — использовать `metricReaders: []` (массив) для нескольких экспортеров.
+**`metricReader` (singular) удалён в 0.302**: в `NodeSDKConfiguration` осталась только опция `metricReaders` (массив `IMetricReader`). Для нескольких экспортеров передавайте несколько readers в массиве; singular-опция не работает.
 
 **Две ветки версий OTel JS**: стабильные пакеты (`@opentelemetry/sdk-metrics`, `@opentelemetry/resources`) выходят как `3.x`, а experimental-пакеты (`@opentelemetry/sdk-node`, exporters) — как `0.302.x`; `@opentelemetry/auto-instrumentations-node` идёт отдельной веткой `0.84.x`. Обе ветки живут параллельно, ставить нужно согласованный набор.
 
@@ -631,7 +631,7 @@ CourtDesk — сбор судебных дел + API для 1С-клиента (
 > «Создай `instrumentation.ts` для @opentelemetry/sdk-node 0.302.x.
 > Resource: service.name, service.version, deployment.environment из env vars.
 > Trace exporter: OTLPTraceExporter на OTEL_EXPORTER_OTLP_ENDPOINT (default localhost:4318).
-> Metric reader: PeriodicExportingMetricReader, 15s interval, массив `metricReaders` (не устаревший metricReader).
+> Metric reader: PeriodicExportingMetricReader, 15s interval, массив `metricReaders` (singular-опции `metricReader` в 0.302 нет).
 > Auto-instrumentations: http ✅, express ✅, pg ✅, ioredis ✅, fs ❌.
 > Загружать через `--import` флаг до всех других импортов.
 > В SIGTERM handler: `await sdk.shutdown()`.

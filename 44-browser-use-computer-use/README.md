@@ -25,7 +25,7 @@
 | Инструмент | Версия | Назначение |
 |:--|:--|:--|
 | Playwright | 1.66.0 | browser automation, cross-browser |
-| Puppeteer | 26.1.0 | Chrome automation (одна из практик курса) |
+| Puppeteer | 26.2.0 | Chrome automation (одна из практик курса) |
 | `browser-use/browser-use` | 115K+ stars | browser automation для AI agents |
 | Playwright MCP | active | browser как MCP tool server |
 | Computer Use / CUA | active ecosystem | screen/keyboard/mouse actions |

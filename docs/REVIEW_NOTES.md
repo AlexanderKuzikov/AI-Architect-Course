@@ -272,3 +272,18 @@
 **Проверено по внешним источникам:** пени по ст. 75 НК РФ в 2025–2026 (1/300 дни 1–30, 1/150 31–90, 1/300 с 91-го; физлица/ИП — 1/300), ст. 122 НК РФ (20% / 40% умышленно, грубое нарушение учёта — ст. 120), ст. 164 НК РФ (22% — п. 3, расчётные 22/122 — п. 4).
 
 **Осталось непроверенным:** миграция примеров под мажоры (puppeteer 26, vite-plugin-pwa 2, bundlemon 3, quick-lru 8, p-retry 9, @hyzyla/pdfium 3, OTel 3.x) — номера версий сверены, конфиги нет; транзакционная постановка pg-boss показана контрактом без выбранного адаптера; строка 52 про 5xx и `idempotencyKey` — на усмотрение автора; модули 56–58 требуют юридической вычитки по действующей редакции НК.
+
+## 2026-12-15 — третий проход: мажоры, pg-boss, OTel
+
+**Проверено по типам, README и release notes пакетов (registry, 2026-12-15):**
+- `@hyzyla/pdfium` 3.0.1: `getPageCount()`, `getOriginalSize()`, `page.render()` асинхронный возвращает `{ width, height, originalWidth, originalHeight, data }`, `page.close()` обязателен, `document.destroy()` закрывает оставшиеся открытые страницы; `pageCount`, `page.width/height`, `getTextRects()`, `getTextBox()`, `getAnnotations()` отсутствуют; `/browser/base64` → `/inline`; Node.js 22+.
+- `pg-boss` 12.42.1: транзакционная постановка — per-call `{ db: adapter }`; `fromKnex`, `fromKysely`, `fromDrizzle(tx, sql)`, `fromPrisma`; `new PgBoss({ db })` — своя замена пула, не транзакция; `flow()` для DAG; `start()` возвращает `this`, `send()` возвращает `string | null`.
+- OTel JS: `@opentelemetry/sdk-node` 0.302.0, `sdk-metrics`/`resources` 3.1.2, `auto-instrumentations-node` 0.84.1; у `NodeSDK` нет singular `metricReader`; `sdk.start()` синхронный; `UndiciInstrumentation.requestHook` — `(span, request)`, не `(span, { request })`; `instrumentation-undici` идёт отдельной веткой 0.36.1.
+- `vite-plugin-pwa` 2.0.0: Node.js ≥ 20.19, peer `@vite-pwa/assets-generator` `^1 || ^2`; опции конфига из модуля 38 валидны.
+- `bundlemon` 3.2.0: Node.js ≥ 18, формат конфига 2.x совместим (`friendlyName`, `maxSize`, `maxPercentIncrease`, `reportOutput: github`).
+- `p-retry` 9.0.0: `onFailedAttempt`, `shouldRetry`, `signal`, `randomize` — пример модуля 19 валиден; `quick-lru` 8.0.0 — API в примерах курса не используется; `Puppeteer` 26.2.0 — API в примерах не используется (модуль 44 на Playwright).
+- Новые проекты `GefestPole`, `GefestSvai`, `KompleksCustomers`, `KompleksMap` и остальные репозитории проверены: целевые мажоры не используются; ближайшие по стеку — CourtDesk/CourtFlow/CourtSniffer (`puppeteer ^25.3.0`) и Foliant (`@hyzyla/pdfium ^2.1.12`), это прошлые мажоры.
+
+**Исправлено:** модули 15/16 и глоссарий 16 — API `@hyzyla/pdfium` 3; модули 18/26/19 и глоссарии — pg-boss per-call `{ db }`, DAG через `flow()`, exactly-once → атомарная постановка + at-least-once + идемпотентный обработчик; OTel `metricReaders`, `sdk.start()`, `requestHook`; `TOOLS_COMPARISON`, `ADR_TEMPLATE`, `docs/adr/ADR-002-pgboss-vs-bullmq.md`, корневой `GLOSSARY.md`; версия Puppeteer 26.2.0; пометки о совместимости vite-plugin-pwa 2 и BundleMon 3.2. Обновлены `docs/CONTEXT.md` и `docs/DECISIONS.md`. Сборка и аудит зелёные.
+
+**Осталось на авторе / внешней проверке:** внешняя юридическая вычитка 56–58 по действующей редакции НК РФ; подтверждение деталей кейсов 27–40, 51–52, 53–55, 56–58; строка 52 про 5xx и `idempotencyKey` — на усмотрение автора.

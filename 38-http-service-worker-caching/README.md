@@ -457,6 +457,8 @@ for (const method of ['POST', 'PUT', 'PATCH', 'DELETE'] as const) {
 
 ### vite-plugin-pwa конфиг
 
+В `vite-plugin-pwa` 2.0.0 минимум Node.js 20.19.0; `@vite-pwa/assets-generator` — опциональный peer `^1 || ^2`; опции `strategies`, `srcDir`, `filename`, `registerType`, `injectRegister` и `injectManifest` в 2.0 не менялись и проверены по типам пакета.
+
 ```typescript
 // vite.config.ts
 import { defineConfig } from 'vite'
