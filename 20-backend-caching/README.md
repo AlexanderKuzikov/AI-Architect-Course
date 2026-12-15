@@ -30,7 +30,7 @@
 | lru-cache | **11.6.0** | декабрь 2026 |
 | node-cache | **5.1.2** | декабрь 2026 |
 | quick-lru | **8.0.0** | декабрь 2026 |
-| redis | **6.4.0** | декабрь 2026 | npm client package |
+| redis | **6.4.0** | декабрь 2026 (npm client package) |
 
 ---
 
