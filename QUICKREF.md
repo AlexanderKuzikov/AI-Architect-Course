@@ -1,6 +1,6 @@
 # Quick Reference — шпаргалка по курсу
 
-> 58 модулей. Одна строка на ключевой концепт.
+> 59 модулей. Одна строка на ключевой концепт.
 
 ---
 
@@ -81,7 +81,7 @@
 | 41 MCP | Tool server ≠ API proxy; STDIO vs Streamable HTTP; stateless-сервер за LB |
 | 42 A2A | Agent Card → Task → Artifact; orchestrator vs peer vs pipeline; протокол v1.0 |
 | 43 Agent Memory | Episodic vs procedural vs semantic; provenance обязателен |
-| 44 Browser Use | Адаптер/скрипт надёжнее агента; URL allowlist, капча, WAF-backoff |
+| 44 Browser Use | Адаптер/скрипт надёжнее агента; URL allowlist, капча, WAF-backoff; CDP smoke без Playwright — только Chromium |
 | 45 Agentic RAG | Multi-step retrieval: plan → search → verify → answer |
 | 46 AgentOps | Per-agent traces, cost, quality evals |
 | 47 AI Security | Retrieved content = untrusted; tool allowlist, не blocklist |
@@ -116,6 +116,12 @@
 | 56 Граф документов | Автоматизируется переход между документами, не документ; проверка = связь (контрагент, период, источник), не равенство сумм; правило как конфиг с `severity`/`effectiveFrom`/`action`/`owner` |
 | 57 Сверка без 1С | Внутренняя модель не повторяет внешний формат; деньги — целые копейки, ИНН — строка; идемпотентность по ключу операции, не по строке файла; задержка источника — часть правила; «нет данных» ≠ «нет расхождений» |
 | 58 Контроль ФНС | Pre-flight отвечает на «что будет, если подать»; освобождение от штрафа = уточнёнка до обнаружения недоимки ∧ положительное сальдо ЕНС; контроль ≠ учёт: никогда не называть правильную сумму; ставки и пороги — данные с `effectiveFrom` и `source` |
+
+## Local-first / Offline (59)
+
+| Модуль | Ключевая концепция |
+|--------|-------------------|
+| 59 Локальные офлайн-приложения | Файл — источник истины: ZIP-контейнер с manifest и версией схемы, потоковая распаковка с потолком фактического выхода, File System Access API + fallback, IndexedDB как кэш и версии, один job + generation на файловые операции; состояние без DOM тестируется в Node; артефакты проверяются структурно и снимками |
 
 ## Cross-cutting
 

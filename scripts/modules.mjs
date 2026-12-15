@@ -58,6 +58,7 @@ const MODULES = {
   56: { dir: '56-accounting-document-graph', name: 'Бухгалтерия как граф документов' },
   57: { dir: '57-reconciliation-without-erp', name: 'Сверка без доступа к учётной системе' },
   58: { dir: '58-tax-compliance-preflight',  name: 'Контроль соответствия требованиям ФНС' },
+  59: { dir: '59-local-offline-apps',        name: 'Локальные офлайн-приложения и файловые протоколы' },
 };
 
 // The last module number — every count in the build and audit derives from it,

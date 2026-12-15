@@ -234,6 +234,90 @@ Screenshot (экран) → VLM: "что на экране, где кнопка"
 
 **Практический вывод для архитектора:** Computer Use — наименее надёжный слой автоматизации. Его место — интерактивный copilot с человеком в цикле, а не автономный batch. Если браузером можно — браузер, если API — API.
 
+### 2.8. CDP smoke без Playwright/Puppeteer
+
+Локальному приложению без зависимостей тоже нужен браузерный smoke: проверить, что план рисуется, файл `.gp` открывается и сохраняется, печать не переполняет A4, а консоль и сеть чистые. Тянуть ради этого Playwright или Puppeteer противоречит zero-dep, а запускать только юнит-тесты в Node — значит не проверять DOM, файловые API и печать.
+
+Chromium (Chrome и Edge) отдаёт Chrome DevTools Protocol (CDP) по WebSocket. В Node 24 есть встроенный `WebSocket` и `fetch`, поэтому smoke-раннер занимает пару сотен строк и не требует npm-зависимостей. В GefestPole так проходят 17 шагов: план, крупные шаблоны, оси и углы, ускорение поля, скрытые цены, размеры и диагональ, файлы проекта, файлы `.gp`, помощь, лист, документ, печать документа, стресс-печать 21 позиции и 40 слоёв геологии, таблица, возврат на план и демо одним файлом с `file://`.
+
+```javascript
+// scripts/smoke.js — headless Chrome/Edge через CDP, только Node 24.
+import { spawn } from 'node:child_process';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const profileDir = await mkdtemp(join(tmpdir(), 'app-smoke-'));
+const browser = spawn(chromePath, [
+  '--headless=new',
+  '--remote-debugging-port=0',            // случайный свободный порт
+  `--user-data-dir=${profileDir}`,        // отдельный временный профиль
+  '--no-first-run',
+  '--no-default-browser-check',
+  '--disable-gpu',
+  'about:blank',
+], { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });
+
+// Адрес DevTools приходит в stderr: "DevTools listening on ws://..."
+const browserWs = await new Promise((resolve, reject) => {
+  const timer = setTimeout(() => reject(new Error('DevTools не ответил')), 20_000);
+  let stderr = '';
+  browser.stderr.on('data', (chunk) => {
+    stderr += chunk;
+    const match = /DevTools listening on (ws:\/\/\S+)/.exec(stderr);
+    if (match) { clearTimeout(timer); resolve(match[1]); }
+  });
+});
+
+// Цель-страница берётся из /json/list, а не из догадок
+const port = new URL(browserWs).port;
+const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+const pageWs = targets.find((t) => t.type === 'page').webSocketDebuggerUrl;
+
+const ws = new WebSocket(pageWs);          // встроенный WebSocket в Node 24
+let nextId = 0;
+const pending = new Map();
+const listeners = new Map();
+ws.addEventListener('message', (event) => {
+  const msg = JSON.parse(event.data);
+  if (msg.id && pending.has(msg.id)) {
+    const { resolve, reject, timer } = pending.get(msg.id);
+    clearTimeout(timer);
+    pending.delete(msg.id);
+    msg.error ? reject(new Error(msg.error.message)) : resolve(msg.result);
+  } else if (msg.method) {
+    for (const fn of listeners.get(msg.method) || []) fn(msg.params);
+  }
+});
+const send = (method, params = {}) => new Promise((resolve, reject) => {
+  const id = ++nextId;
+  const timer = setTimeout(() => {
+    pending.delete(id);
+    reject(new Error(`CDP ${method}: нет ответа за 10 с`));
+  }, 10_000);
+  pending.set(id, { resolve, reject, timer });
+  ws.send(JSON.stringify({ id, method, params }));
+});
+```
+
+Дальше включаются домены `Runtime`, `Page`, `Log` и `Network`, и клиент подписывается на ошибки: `Runtime.exceptionThrown` (необработанные исключения), `Runtime.consoleAPICalled` с `type === 'error'`, `Log.entryAdded` с уровнем `error` и `Network.loadingFailed` (кроме отменённых переходом запросов). URL запроса запоминается из `Network.requestWillBeSent` по `requestId`, чтобы ошибка сети содержала адрес. Шум вроде `favicon.ico`, source map'ов и служебных сообщений DevTools отфильтровывается явным списком, а не глушением всех ошибок.
+
+Шаг сценария — это имя и тело; после каждого шага `checkErrors()` бросает исключение со списком ошибок и номером шага, поэтому провал печатает «на каком шаге и что именно». Ожидания — опрос `Runtime.evaluate` с `returnByValue: true, awaitPromise: true` и таймаутом 10–20 с. Навигация подписывается на `Page.loadEventFired` до `Page.navigate`, а после SPA-перехода ждёт конкретный DOM-признак, а не `load`. В `finally` закрывается WebSocket, гасятся браузер и статический сервер, удаляется временный профиль (с повторами, потому что Windows не отпускает файлы сразу); по `SIGINT`/`SIGTERM` выполняется тот же cleanup.
+
+**Граничные случаи — где ломается:**
+
+**Браузер не найден.** Поиск идёт по `CHROME_PATH`, затем по `PATH` и стандартным путям Chrome/Edge для Windows, macOS и Linux. Если браузера нет, smoke падает с подсказкой, а не пропускается молча: в CI пропуск означает «зелёный без проверки». Флаг `--no-sandbox` добавляется только при `CI`, а не всегда.
+
+**Это только Chromium.** CDP не заменяет Playwright: Firefox и WebKit протокол не говорят, а формат событий и параметров между версиями Chrome меняется. Для кросс-браузерного e2e и компонентных тестов Playwright остаётся основным инструментом; CDP smoke — дешёвая проверка Chromium-сценария и zero-dep поставки.
+
+**Профиль не удалился или общий.** Если не задать `--user-data-dir` из `mkdtemp`, два параллельных запуска подерутся за профиль, а после падения останутся cookies и кэш. Профиль создаётся в `tmp` и удаляется в `finally` с `maxRetries`.
+
+**Гонка навигации и событий.** Если сначала вызвать `Page.navigate`, а потом подписаться на `Page.loadEventFired`, быстрая страница успеет загрузиться до подписки и шаг повиснет. Подписка до команды; для SPA — ожидание селектора.
+
+**Ложная зелёная лента из-за глушения ошибок.** Фильтр «игнорировать всё» пропустит реальные ошибки; белый список должен быть коротким и мотивированным. Отменённые запросы (`canceled`) — нормальный побочный эффект перехода, а упавший внешний запрос в офлайн-приложении — провал.
+
+**Почему это важно архитектору:** CDP smoke проверяет то, что не видит Node-тест: отрисовку, файловые API, печать и консоль — без единой npm-зависимости. Его цена — привязка к Chromium и хрупкость протокола, поэтому он дополняет Playwright, а не заменяет его там, где нужна кросс-браузерность.
+
 ### Граничные случаи — где ломается
 
 **SPA-роутинг**: клик по ссылке не перезагружает страницу — `waitForLoadState('load')` может никогда не наступить. Нужно ждать конкретный селектор или network response.
@@ -452,6 +536,8 @@ Puppeteer + классификация суда по типу → адаптер
 - [ ] Есть fallback на ручной режим
 - [ ] Есть legal/TOS проверка
 - [ ] Есть dry-run для write actions
+- [ ] Для Chromium-only инструмента есть CDP smoke: отдельный профиль, случайный порт, шаги, ошибки консоли и сети
+- [ ] CDP smoke не подменяет Playwright там, где нужна кросс-браузерность
 - [ ] Обработаны: капча, 403/WAF, session expiry, SPA, shadow DOM, iframes
 
 ---

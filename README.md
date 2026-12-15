@@ -4,11 +4,11 @@
 </p>
 
 <h1 align="center">AI-Architect-Course</h1>
-<p align="center">Курс для AI-архитекторов: 58 модулей</p>
+<p align="center">Курс для AI-архитекторов: 59 модулей</p>
 
 ---
 
-Курс для AI-архитекторов: 58 модулей — RAG, MCP, A2A, agent memory, desktop, cost engineering, API design, resilience, организация кода, передача состояния, бухгалтерия и налоговый контроль. Мультиязычные примеры (JS/TS/PHP/Python/Go), Node build scripts.
+Курс для AI-архитекторов: 59 модулей — RAG, MCP, A2A, agent memory, desktop, cost engineering, API design, resilience, организация кода, передача состояния, бухгалтерия, налоговый контроль и локальные офлайн-приложения. Мультиязычные примеры (JS/TS/PHP/Python/Go), Node build scripts.
 
 - **Мультиязычность** — примеры на JS, TS, PHP, Python, Go.
 - **Сборка и аудит** — `npm run check`: собирает `course.html` и проверяет модули.
@@ -29,13 +29,13 @@ npm run build
 - [`docs/DECISIONS.md`](docs/DECISIONS.md) — архитектурные решения
 - [`ARCHITECTURE_LANDSCAPE.md`](ARCHITECTURE_LANDSCAPE.md) — карта связей модулей и production-систем
 - [`TOOLS_COMPARISON.md`](TOOLS_COMPARISON.md) — «когда брать / когда не брать» по всем инструментам
-- [`QUICKREF.md`](QUICKREF.md) — однострочная шпаргалка по 58 модулям
+- [`QUICKREF.md`](QUICKREF.md) — однострочная шпаргалка по 59 модулям
 - [`Prompt.md`](Prompt.md) — системный промпт для работы с курсом
 - [`GLOSSARY.md`](GLOSSARY.md) — мастер-глоссарий терминов по всем модулям
 
 ## Статус
 
-**Готов** — 58 модулей собраны в [`course.html`](course.html): сборка и аудит запускаются одной командой `npm run check`.
+**Готов** — 59 модулей собраны в [`course.html`](course.html): сборка и аудит запускаются одной командой `npm run check`.
 
 ## Лицензия
 
