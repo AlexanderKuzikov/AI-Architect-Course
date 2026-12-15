@@ -444,7 +444,9 @@ async function fetchCase(courtId: string, opts: { signal: AbortSignal }) {
   │  response timeout (получение первого байта ответа)       │ ← 30–120s
   │  └── Ждать начала ответа от модели                       │
   └──────────────────────────────────────────────────────────┘
-  Итоговый таймаут = response timeout (самый длинный)
+  response timeout ограничивает только время до ПЕРВОГО байта;
+  скачивание/стрим после него им не ограничены — для них нужен
+  общий timeout.request (или per-chunk таймаут)
 ```
 
 ```typescript

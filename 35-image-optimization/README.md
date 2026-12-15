@@ -241,7 +241,7 @@ async function generateLQIP(inputPath: string): Promise<string> {
     height="630"
     loading="eager"
     fetchpriority="high"
-    decoding="sync"
+    decoding="async"
   >
 </picture>
 ```
@@ -444,7 +444,7 @@ async function processAndStoreImage(
 >
 
 <!-- В body: LCP <img>
-     decoding="sync" — декодировать до следующего frame, приоритетно для LCP -->
+     decoding="async" — декодирование не блокирует рендер; приоритет LCP задаёт fetchpriority="high" -->
 <img
   src="/images/hero-1200w.jpg"
   srcset="..."
@@ -454,7 +454,7 @@ async function processAndStoreImage(
   height="630"
   loading="eager"
   fetchpriority="high"
-  decoding="sync"
+  decoding="async"
 >
 ```
 
@@ -667,7 +667,7 @@ Sharp с `withoutEnlargement: false` (default!) увеличит изображ�
 
 **LCP**
 - [ ] `<link rel="preload" imagesrcset imagesizes>` в head
-- [ ] `loading="eager" fetchpriority="high" decoding="sync"`
+- [ ] `loading="eager" fetchpriority="high" decoding="async"`
 - [ ] LCP element — `<img>`, не CSS background
 
 **Architecture**

@@ -8991,6 +8991,8 @@ testset = generator.generate_with_langchain_docs(
     <span class="hljs-comment"># Прогон 2: B vs A (reversed)</span>
     result_2 = <span class="hljs-keyword">await</span> judge_llm.compare(input_text, output_b, output_a)
 
+    <span class="hljs-comment"># compare(input, first, second) возвращает &quot;A&quot;, если победил ПЕРВЫЙ аргумент, &quot;B&quot; — второй.</span>
+    <span class="hljs-comment"># В reversed-вызове первый аргумент — output_b, поэтому result_1==&quot;A&quot; и result_2==&quot;B&quot; = победа A.</span>
     <span class="hljs-comment"># Консистентный результат — надёжная оценка</span>
     <span class="hljs-keyword">if</span> result_1 == <span class="hljs-string">&quot;A&quot;</span> <span class="hljs-keyword">and</span> result_2 == <span class="hljs-string">&quot;B&quot;</span>:
         <span class="hljs-keyword">return</span> {<span class="hljs-string">&quot;winner&quot;</span>: <span class="hljs-string">&quot;A&quot;</span>, <span class="hljs-string">&quot;confidence&quot;</span>: <span class="hljs-string">&quot;high&quot;</span>}
@@ -17095,28 +17097,35 @@ worker.<span class="hljs-title function_">postMessage</span>({ <span class="hljs
 
   <span class="hljs-keyword">const</span> <span class="hljs-attr">rows</span>: <span class="hljs-built_in">string</span>[][] = [];
 
+  <span class="hljs-keyword">let</span> inInlineStr = <span class="hljs-literal">false</span>;
+  <span class="hljs-keyword">let</span> cellHasValue = <span class="hljs-literal">false</span>;
+
   <span class="hljs-keyword">await</span> <span class="hljs-keyword">new</span> <span class="hljs-title class_">Promise</span>&lt;<span class="hljs-built_in">void</span>&gt;(<span class="hljs-function">(<span class="hljs-params">resolve, reject</span>) =&gt;</span> {
     parser.<span class="hljs-title function_">on</span>(<span class="hljs-string">&#x27;opentag&#x27;</span>, <span class="hljs-function">(<span class="hljs-params">node</span>) =&gt;</span> {
       <span class="hljs-keyword">if</span> (node.<span class="hljs-property">name</span> === <span class="hljs-string">&#x27;row&#x27;</span>) { inRow = <span class="hljs-literal">true</span>; currentRow = []; }
-      <span class="hljs-keyword">if</span> (node.<span class="hljs-property">name</span> === <span class="hljs-string">&#x27;c&#x27;</span>)  { inCell = <span class="hljs-literal">true</span>; currentType = node.<span class="hljs-property">attributes</span>[<span class="hljs-string">&#x27;t&#x27;</span>] <span class="hljs-keyword">as</span> <span class="hljs-built_in">string</span> ?? <span class="hljs-string">&#x27;&#x27;</span>; currentValue = <span class="hljs-string">&#x27;&#x27;</span>; }
-      <span class="hljs-keyword">if</span> (node.<span class="hljs-property">name</span> === <span class="hljs-string">&#x27;v&#x27;</span>)  { inValue = <span class="hljs-literal">true</span>; }
+      <span class="hljs-keyword">if</span> (node.<span class="hljs-property">name</span> === <span class="hljs-string">&#x27;c&#x27;</span>)  { inCell = <span class="hljs-literal">true</span>; currentType = node.<span class="hljs-property">attributes</span>[<span class="hljs-string">&#x27;t&#x27;</span>] <span class="hljs-keyword">as</span> <span class="hljs-built_in">string</span> ?? <span class="hljs-string">&#x27;&#x27;</span>; currentValue = <span class="hljs-string">&#x27;&#x27;</span>; cellHasValue = <span class="hljs-literal">false</span>; }
+      <span class="hljs-keyword">if</span> (node.<span class="hljs-property">name</span> === <span class="hljs-string">&#x27;v&#x27;</span>)  { inValue = <span class="hljs-literal">true</span>; cellHasValue = <span class="hljs-literal">true</span>; }
+      <span class="hljs-keyword">if</span> (node.<span class="hljs-property">name</span> === <span class="hljs-string">&#x27;is&#x27;</span>) { inInlineStr = <span class="hljs-literal">true</span>; }
+      <span class="hljs-keyword">if</span> (node.<span class="hljs-property">name</span> === <span class="hljs-string">&#x27;t&#x27;</span> &amp;&amp; inInlineStr) { cellHasValue = <span class="hljs-literal">true</span>; }
     });
 
     parser.<span class="hljs-title function_">on</span>(<span class="hljs-string">&#x27;text&#x27;</span>, <span class="hljs-function">(<span class="hljs-params">text</span>) =&gt;</span> {
-      <span class="hljs-keyword">if</span> (inValue) currentValue += text;
+      <span class="hljs-keyword">if</span> (inValue || inInlineStr) currentValue += text;
     });
 
     parser.<span class="hljs-title function_">on</span>(<span class="hljs-string">&#x27;closetag&#x27;</span>, <span class="hljs-function">(<span class="hljs-params">name</span>) =&gt;</span> {
-      <span class="hljs-keyword">if</span> (name === <span class="hljs-string">&#x27;v&#x27;</span>) {
-        inValue = <span class="hljs-literal">false</span>;
+      <span class="hljs-keyword">if</span> (name === <span class="hljs-string">&#x27;v&#x27;</span>) inValue = <span class="hljs-literal">false</span>;
+      <span class="hljs-keyword">if</span> (name === <span class="hljs-string">&#x27;is&#x27;</span>) inInlineStr = <span class="hljs-literal">false</span>;
+      <span class="hljs-keyword">if</span> (name === <span class="hljs-string">&#x27;c&#x27;</span>) {
         <span class="hljs-keyword">if</span> (inCell) {
           <span class="hljs-keyword">const</span> resolved = currentType === <span class="hljs-string">&#x27;s&#x27;</span>
             ? (sharedStrings[<span class="hljs-built_in">parseInt</span>(currentValue)] ?? <span class="hljs-string">&#x27;&#x27;</span>)
             : currentValue;
-          currentRow.<span class="hljs-title function_">push</span>(resolved);
+          <span class="hljs-comment">// пустая ячейка без &lt;v&gt;/&lt;is&gt; добавляет &#x27;&#x27; — иначе колонки сдвинутся</span>
+          currentRow.<span class="hljs-title function_">push</span>(cellHasValue ? resolved : <span class="hljs-string">&#x27;&#x27;</span>);
         }
+        inCell = <span class="hljs-literal">false</span>;
       }
-      <span class="hljs-keyword">if</span> (name === <span class="hljs-string">&#x27;c&#x27;</span>) inCell = <span class="hljs-literal">false</span>;
       <span class="hljs-keyword">if</span> (name === <span class="hljs-string">&#x27;row&#x27;</span>) {
         inRow = <span class="hljs-literal">false</span>;
         rows.<span class="hljs-title function_">push</span>([...currentRow]);
@@ -17133,10 +17142,14 @@ worker.<span class="hljs-title function_">postMessage</span>({ <span class="hljs
 }
 
 <span class="hljs-keyword">function</span> <span class="hljs-title function_">parseSharedStrings</span>(<span class="hljs-params"><span class="hljs-attr">xml</span>: <span class="hljs-built_in">string</span></span>): <span class="hljs-built_in">string</span>[] {
-  <span class="hljs-comment">// Упрощённый парсер shared strings через regexp — только для демонстрации</span>
-  <span class="hljs-comment">// В production — SAX или xmldom</span>
-  <span class="hljs-keyword">return</span> [...xml.<span class="hljs-title function_">matchAll</span>(<span class="hljs-regexp">/&lt;si&gt;[\s\S]*?&lt;t[^&gt;]*&gt;([\s\S]*?)&lt;\/t&gt;[\s\S]*?&lt;\/si&gt;/g</span>)]
-    .<span class="hljs-title function_">map</span>(<span class="hljs-function"><span class="hljs-params">m</span> =&gt;</span> m[<span class="hljs-number">1</span>].<span class="hljs-title function_">replace</span>(<span class="hljs-regexp">/&amp;amp;/g</span>, <span class="hljs-string">&#x27;&amp;&#x27;</span>).<span class="hljs-title function_">replace</span>(<span class="hljs-regexp">/&amp;lt;/g</span>, <span class="hljs-string">&#x27;&lt;&#x27;</span>).<span class="hljs-title function_">replace</span>(<span class="hljs-regexp">/&amp;gt;/g</span>, <span class="hljs-string">&#x27;&gt;&#x27;</span>));
+  <span class="hljs-comment">// Упрощённый парсер: rich text — склеиваем все &lt;t&gt; внутри &lt;si&gt;;</span>
+  <span class="hljs-comment">// в production — SAX/библиотека с полным XML-энтити-декодированием</span>
+  <span class="hljs-keyword">return</span> [...xml.<span class="hljs-title function_">matchAll</span>(<span class="hljs-regexp">/&lt;si&gt;([\s\S]*?)&lt;\/si&gt;/g</span>)].<span class="hljs-title function_">map</span>(<span class="hljs-function">(<span class="hljs-params">[, si]</span>) =&gt;</span> {
+    <span class="hljs-keyword">const</span> runs = [...si.<span class="hljs-title function_">matchAll</span>(<span class="hljs-regexp">/&lt;t[^&gt;]*&gt;([\s\S]*?)&lt;\/t&gt;/g</span>)].<span class="hljs-title function_">map</span>(<span class="hljs-function"><span class="hljs-params">m</span> =&gt;</span> m[<span class="hljs-number">1</span>]);
+    <span class="hljs-keyword">return</span> runs.<span class="hljs-title function_">join</span>(<span class="hljs-string">&#x27;&#x27;</span>)
+      .<span class="hljs-title function_">replace</span>(<span class="hljs-regexp">/&amp;amp;/g</span>, <span class="hljs-string">&#x27;&amp;&#x27;</span>).<span class="hljs-title function_">replace</span>(<span class="hljs-regexp">/&amp;lt;/g</span>, <span class="hljs-string">&#x27;&lt;&#x27;</span>).<span class="hljs-title function_">replace</span>(<span class="hljs-regexp">/&amp;gt;/g</span>, <span class="hljs-string">&#x27;&gt;&#x27;</span>)
+      .<span class="hljs-title function_">replace</span>(<span class="hljs-regexp">/&amp;quot;/g</span>, <span class="hljs-string">&#x27;&quot;&#x27;</span>).<span class="hljs-title function_">replace</span>(<span class="hljs-regexp">/&amp;apos;/g</span>, <span class="hljs-string">&quot;&#x27;&quot;</span>);
+  });
 }
 </code></pre>
 <p><strong>Практический вывод для архитектора:</strong> ExcelJS streaming = 50–100K строк/сек, SAX напрямую = 200–500K строк/сек. Для ETL на 1M+ строк — SAX. Для обычного импорта — ExcelJS streaming достаточно.</p>
@@ -17170,7 +17183,9 @@ worker.<span class="hljs-title function_">postMessage</span>({ <span class="hljs
     <span class="hljs-string">`&lt;row r=&quot;<span class="hljs-subst">${rowIdx + <span class="hljs-number">1</span>}</span>&quot;&gt;<span class="hljs-subst">${
       row.map((cell, colIdx) =&gt; {
         <span class="hljs-keyword">const</span> addr = <span class="hljs-string">`<span class="hljs-subst">${colIndexToLetter(colIdx + <span class="hljs-number">1</span>)}</span><span class="hljs-subst">${rowIdx + <span class="hljs-number">1</span>}</span>`</span>;
-        <span class="hljs-keyword">const</span> isNum = <span class="hljs-keyword">typeof</span> cell === <span class="hljs-string">&#x27;number&#x27;</span> || /^-?\d+(\.\d+)?$/.test(cell);
+        // Тип не угадываем по виду строки: <span class="hljs-string">&quot;00123&quot;</span>/<span class="hljs-number">20</span>-значный счёт станут числом
+        // с потерей ведущих нулей и точности. Число — только если это <span class="hljs-built_in">number</span> в данных.
+        <span class="hljs-keyword">const</span> isNum = <span class="hljs-keyword">typeof</span> cell === <span class="hljs-string">&#x27;number&#x27;</span>;
         <span class="hljs-keyword">if</span> (isNum) {
           <span class="hljs-keyword">return</span> <span class="hljs-string">`&lt;c r=&quot;<span class="hljs-subst">${addr}</span>&quot;&gt;&lt;v&gt;<span class="hljs-subst">${cell}</span>&lt;/v&gt;&lt;/c&gt;`</span>;
         }
@@ -17314,17 +17329,18 @@ WorkbookReader. 50K строк × 10 колонок = 500K ячеек, долж�
 <p><strong>Что получилось:</strong></p>
 <p>Первая же попытка с <code>WorkbookReader</code> упёрлась в shared strings:</p>
 <pre class="hljs"><code><span class="hljs-keyword">const</span> reader = <span class="hljs-keyword">new</span> <span class="hljs-title class_">ExcelJS</span>.<span class="hljs-property">stream</span>.<span class="hljs-property">xlsx</span>.<span class="hljs-title class_">WorkbookReader</span>(filePath, {
-  <span class="hljs-attr">sharedStrings</span>: <span class="hljs-string">&#x27;cache&#x27;</span>,    <span class="hljs-comment">// ← LRU кэш, казалось бы</span>
+  <span class="hljs-attr">sharedStrings</span>: <span class="hljs-string">&#x27;cache&#x27;</span>,    <span class="hljs-comment">// держит все shared strings в памяти</span>
   <span class="hljs-attr">styles</span>: <span class="hljs-string">&#x27;ignore&#x27;</span>,
 });
 </code></pre>
 <p>Причина: 1С генерирует <strong>уникальные строки</strong> для каждой ячейки с
 названиями товаров. «Шуруп 5×20 оцинкованный», «Гайка М8
 нержавеющая» — каждая строка уникальна. SharedStrings.xml вырос до
-12 МБ (50K уникальных строк). LRU кэш с дефолтным размером не
-вмещал все строки — cache miss на каждой второй ячейке.</p>
-<pre class="hljs"><code>WorkbookReader + default cache: ~4 минуты на файл
-WorkbookReader + cache увеличен до 100K: ~2.5 минуты
+12 МБ (50K уникальных строк). В режиме <code>cache</code> WorkbookReader держит
+shared strings в памяти целиком — настраиваемого LRU-размера у него
+нет; узкое место — объём строк и XML-парсинг, а не вытеснение кэша.</p>
+<pre class="hljs"><code>Последовательное чтение 50K строк: десятки секунд — минут, зависит от числа колонок
+Лечится батчами, отказом от лишних колонок и парсером без DOM
 </code></pre>
 <p><strong>Вторая проблема — числа из 1С как строки.</strong> 1С экспортирует
 числа с пробелами как разделителями тысяч: <code>&quot;1 234.50&quot;</code>. ExcelJS
@@ -19343,7 +19359,9 @@ process.<span class="hljs-title function_">on</span>(<span class="hljs-string">&
   │  response timeout (получение первого байта ответа)       │ ← 30–120s
   │  └── Ждать начала ответа от модели                       │
   └──────────────────────────────────────────────────────────┘
-  Итоговый таймаут = response timeout (самый длинный)
+  response timeout ограничивает только время до ПЕРВОГО байта;
+  скачивание/стрим после него им не ограничены — для них нужен
+  общий timeout.request (или per-chunk таймаут)
 </code></pre>
 <pre class="hljs"><code><span class="hljs-comment">// Профили таймаутов для разных типов запросов</span>
 
@@ -21290,15 +21308,17 @@ app.<span class="hljs-title function_">get</span>(<span class="hljs-string">&#x2
 <pre class="hljs"><code><span class="hljs-comment">// ❌ Точный хэш — не ловит синонимы</span>
 <span class="hljs-keyword">const</span> key = <span class="hljs-title function_">sha256</span>(text + model); <span class="hljs-comment">// &#x27;цена доставки&#x27; ≠ &#x27;стоимость доставки&#x27;</span>
 
-<span class="hljs-comment">// ✅ Семантический кэш: embedding запроса как ключ кэша</span>
-<span class="hljs-comment">// Нормализовать запрос перед хэшированием</span>
+<span class="hljs-comment">// ✅ Нормализация ловит регистр и пробелы, но НЕ синонимы</span>
 <span class="hljs-keyword">const</span> normalized = text
   .<span class="hljs-title function_">toLowerCase</span>()
   .<span class="hljs-title function_">replace</span>(<span class="hljs-regexp">/\s+/g</span>, <span class="hljs-string">&#x27; &#x27;</span>)
   .<span class="hljs-title function_">trim</span>();
 <span class="hljs-keyword">const</span> key = <span class="hljs-title function_">sha256</span>(normalized + model);
+
+<span class="hljs-comment">// Для синонимов нужен отдельный семантический кэш: эмбеддинг запроса +</span>
+<span class="hljs-comment">// поиск ближайшего по similarity выше порога (риск ложных попаданий)</span>
 </code></pre>
-<p>Нормализация подняла L1 hit rate с 47% до 63%.</p>
+<p>Нормализация подняла L1 hit rate с 47% до 63% — это выигрыш на регистре и пробелах. Синонимы она не ловит; для них — семантический кэш по эмбеддингам, а не нормализация строки.</p>
 <p><strong>L2 (Redis)</strong> дал дополнительно 31% — итого 94% combined hit rate.
 Но Redis memory: 50K векторов × 1536 dims × 4 bytes = ~300 MB,
 плюс overhead ключей ~50 MB. Влезло в 512 MB Redis instance.</p>
@@ -22252,7 +22272,7 @@ Overhead создания     | ~50ms             | ~100ms            | ~100ms
 Медленный HTTP-запрос | Retry, CDN, кэш      | Worker Threads
 Медленный fs.readFile | Нормально, libuv     | Worker Threads
 CPU: парсинг 50MB CSV | ✅ Worker Threads    |
-CPU: bcrypt с 12 cost | ✅ Worker Threads    |
+CPU: bcrypt с 12 cost | ✅ Worker Threads (bcryptjs; нативный async bcrypt — libuv pool) |
 CPU: Sharp resize     | ✅ Worker Threads    |
 CPU: PDF rendering    | ✅ Worker Threads    |
 </code></pre>
@@ -22399,7 +22419,7 @@ counter[<span class="hljs-number">0</span>]++ <span class="hljs-comment">// read
 
 <span class="hljs-keyword">export</span> <span class="hljs-keyword">const</span> hashPool = <span class="hljs-keyword">new</span> <span class="hljs-title class_">Piscina</span>({
   <span class="hljs-attr">filename</span>: <span class="hljs-title function_">resolve</span>(__dirname, <span class="hljs-string">&#x27;./workers/hash.js&#x27;</span>),
-  <span class="hljs-attr">maxThreads</span>: <span class="hljs-number">8</span>,   <span class="hljs-comment">// bcrypt с libuv, больше потоков = больше throughput</span>
+  <span class="hljs-attr">maxThreads</span>: <span class="hljs-number">8</span>,   <span class="hljs-comment">// для bcryptjs; нативный async bcrypt ограничен UV_THREADPOOL_SIZE (default 4)</span>
   <span class="hljs-attr">maxQueue</span>: <span class="hljs-number">200</span>,
 })
 
@@ -22925,7 +22945,7 @@ Server B clock: 14:01:00.200
   <span class="hljs-keyword">return</span> {
     <span class="hljs-string">&#x27;RateLimit-Limit&#x27;</span>: rateLimiterRes.<span class="hljs-property">remainingPoints</span> + rateLimiterRes.<span class="hljs-property">consumedPoints</span>,
     <span class="hljs-string">&#x27;RateLimit-Remaining&#x27;</span>: <span class="hljs-title class_">Math</span>.<span class="hljs-title function_">max</span>(<span class="hljs-number">0</span>, rateLimiterRes.<span class="hljs-property">remainingPoints</span>),
-    <span class="hljs-string">&#x27;RateLimit-Reset&#x27;</span>: <span class="hljs-title class_">Math</span>.<span class="hljs-title function_">ceil</span>(rateLimiterRes.<span class="hljs-property">msBeforeNext</span> / <span class="hljs-number">1000</span>), <span class="hljs-comment">// Unix-секунды до сброса</span>
+    <span class="hljs-string">&#x27;RateLimit-Reset&#x27;</span>: <span class="hljs-title class_">Math</span>.<span class="hljs-title function_">ceil</span>(rateLimiterRes.<span class="hljs-property">msBeforeNext</span> / <span class="hljs-number">1000</span>), <span class="hljs-comment">// секунды ДО сброса (не Unix-timestamp)</span>
     <span class="hljs-string">&#x27;Retry-After&#x27;</span>: <span class="hljs-title class_">Math</span>.<span class="hljs-title function_">ceil</span>(rateLimiterRes.<span class="hljs-property">msBeforeNext</span> / <span class="hljs-number">1000</span>),
   }
 }
@@ -23007,6 +23027,8 @@ Fail Closed (заблокировать запрос):
 <pre class="hljs"><code><span class="hljs-comment">// Два лимитера на один ключ — приоритетный пул и общий</span>
 <span class="hljs-keyword">const</span> critical = <span class="hljs-keyword">new</span> <span class="hljs-title class_">RateLimiterRedis</span>({ <span class="hljs-attr">storeClient</span>: redis, <span class="hljs-attr">keyPrefix</span>: <span class="hljs-string">&#x27;rl:critical&#x27;</span>, <span class="hljs-attr">points</span>: <span class="hljs-number">300</span>, <span class="hljs-attr">duration</span>: <span class="hljs-number">86400</span> });  <span class="hljs-comment">// 30% от 1000 RPD</span>
 <span class="hljs-keyword">const</span> general  = <span class="hljs-keyword">new</span> <span class="hljs-title class_">RateLimiterRedis</span>({ <span class="hljs-attr">storeClient</span>: redis, <span class="hljs-attr">keyPrefix</span>: <span class="hljs-string">&#x27;rl:general&#x27;</span>,  <span class="hljs-attr">points</span>: <span class="hljs-number">700</span>, <span class="hljs-attr">duration</span>: <span class="hljs-number">86400</span> });  <span class="hljs-comment">// 70%</span>
+<span class="hljs-comment">// Важно: окно rate-limiter-flexible стартует с первого consume, это не UTC midnight.</span>
+<span class="hljs-comment">// Для суточного окна по UTC — ключ с датой: `${keyPrefix}:${new Date().toISOString().slice(0, 10)}`</span>
 </code></pre>
 <ol start="2">
 <li>
@@ -25173,7 +25195,7 @@ const { Content } = await render(post)   // не post.render() — Content Layer
   <span class="hljs-keyword">const</span> posts = <span class="hljs-keyword">await</span> db.<span class="hljs-property">posts</span>.<span class="hljs-title function_">findMany</span>({
     <span class="hljs-attr">where</span>: { <span class="hljs-attr">publishedAt</span>: { <span class="hljs-attr">not</span>: <span class="hljs-literal">null</span> } },
     <span class="hljs-attr">orderBy</span>: { <span class="hljs-attr">views</span>: <span class="hljs-string">&#x27;desc&#x27;</span> },
-    <span class="hljs-attr">take</span>: process.<span class="hljs-property">env</span>.<span class="hljs-property">CI</span> ? <span class="hljs-number">1000</span> : <span class="hljs-number">100</span>,  <span class="hljs-comment">// меньше в CI для быстрой сборки</span>
+    <span class="hljs-attr">take</span>: process.<span class="hljs-property">env</span>.<span class="hljs-property">CI</span> ? <span class="hljs-number">100</span> : <span class="hljs-number">1000</span>,  <span class="hljs-comment">// меньше в CI для быстрой сборки</span>
   })
   <span class="hljs-keyword">return</span> posts.<span class="hljs-title function_">map</span>(<span class="hljs-function"><span class="hljs-params">p</span> =&gt;</span> ({ <span class="hljs-attr">slug</span>: p.<span class="hljs-property">slug</span> }))
 }
@@ -29962,7 +29984,7 @@ UI элементы, иллюстрации без прозрачности:
     <span class="hljs-attr">height</span>=<span class="hljs-string">&quot;630&quot;</span>
     <span class="hljs-attr">loading</span>=<span class="hljs-string">&quot;eager&quot;</span>
     <span class="hljs-attr">fetchpriority</span>=<span class="hljs-string">&quot;high&quot;</span>
-    <span class="hljs-attr">decoding</span>=<span class="hljs-string">&quot;sync&quot;</span>
+    <span class="hljs-attr">decoding</span>=<span class="hljs-string">&quot;async&quot;</span>
   &gt;</span>
 <span class="hljs-tag">&lt;/<span class="hljs-name">picture</span>&gt;</span>
 </code></pre>
@@ -30134,7 +30156,7 @@ Aspect-ratio box (без placeholder):
 &gt;</span>
 
 <span class="hljs-comment">&lt;!-- В body: LCP &lt;img&gt;
-     decoding=&quot;sync&quot; — декодировать до следующего frame, приоритетно для LCP --&gt;</span>
+     decoding=&quot;async&quot; — декодирование не блокирует рендер; приоритет LCP задаёт fetchpriority=&quot;high&quot; --&gt;</span>
 <span class="hljs-tag">&lt;<span class="hljs-name">img</span>
   <span class="hljs-attr">src</span>=<span class="hljs-string">&quot;/images/hero-1200w.jpg&quot;</span>
   <span class="hljs-attr">srcset</span>=<span class="hljs-string">&quot;...&quot;</span>
@@ -30144,7 +30166,7 @@ Aspect-ratio box (без placeholder):
   <span class="hljs-attr">height</span>=<span class="hljs-string">&quot;630&quot;</span>
   <span class="hljs-attr">loading</span>=<span class="hljs-string">&quot;eager&quot;</span>
   <span class="hljs-attr">fetchpriority</span>=<span class="hljs-string">&quot;high&quot;</span>
-  <span class="hljs-attr">decoding</span>=<span class="hljs-string">&quot;sync&quot;</span>
+  <span class="hljs-attr">decoding</span>=<span class="hljs-string">&quot;async&quot;</span>
 &gt;</span>
 </code></pre>
 <h3 id="m35-lcp-и-css-background-images" tabindex="-1">LCP и CSS background images</h3>
@@ -30326,7 +30348,7 @@ Sharp с <code>withoutEnlargement: false</code> (default!) увеличит из
 <p><strong>LCP</strong></p>
 <ul>
 <li>[ ] <code>&lt;link rel=&quot;preload&quot; imagesrcset imagesizes&gt;</code> в head</li>
-<li>[ ] <code>loading=&quot;eager&quot; fetchpriority=&quot;high&quot; decoding=&quot;sync&quot;</code></li>
+<li>[ ] <code>loading=&quot;eager&quot; fetchpriority=&quot;high&quot; decoding=&quot;async&quot;</code></li>
 <li>[ ] LCP element — <code>&lt;img&gt;</code>, не CSS background</li>
 </ul>
 <p><strong>Architecture</strong></p>
@@ -38289,7 +38311,7 @@ go build -ldflags=<span class="hljs-string">&quot;-H windowsgui -X main.bundledK
 <p><strong>Нулевая стоимость ошибки.</strong> Если результат проверяется автоматически и неверный отбрасывается бесплатно, знаменатель растёт, и <code>cost_per_correct</code> сходится к <code>cost_per_task</code>. Пока это так, оптимизировать можно по task. Как только появляется ручная проверка — знаменатель становится меньше, и метрики расходятся.</p>
 <p><strong>Разные цены ошибок.</strong> Ошибка в поле «сумма» и ошибка в поле «примечание» стоят по-разному. Средний <code>cost_per_correct</code> прячет разницу: нужен либо взвешенный показатель, либо отдельная метрика по критичным полям.</p>
 <p><strong>Ретраи внутри оценки.</strong> Метрика посчитана по одной попытке, а в проде их три с retry — расхождение в 3 раза, и оно невидимо, пока не приходит счёт. Считать по фактическим попыткам, включая retry и fallback (связка с модулем 52).</p>
-<p><strong>Проверка, которая платная.</strong> Если верификация требует LLM-судьи, её стоимость входит в знаменатель дважды: растёт и числитель, и падает знаменатель. Судью на дешёвой модели с sampling, а не на дорогой на каждом прогоне (модуль 09).</p>
+<p><strong>Проверка, которая платная.</strong> Если верификация требует LLM-судьи, её стоимость входит в числитель, а вердикт судьи влияет на знаменатель (долю верных). Судью на дешёвой модели с sampling, а не на дорогой на каждом прогоне (модуль 09).</p>
 <p><strong>Почему это важно архитектору:</strong> <code>cost_per_task</code> поощряет дешёвую модель с большим числом попыток, а это ровно тот вариант, который в проде даёт много неверных результатов и ручной работы. Метрика, совпадающая с единицей ценности, защищает от этого автоматически.</p>
 <h3 id="m50-2-5-кэширование-и-дедупликация" tabindex="-1">2.5. Кэширование и дедупликация</h3>
 <pre class="hljs"><code>Embedding cache: L1 (in-memory) + L2 (Redis) → hit 94% → cost on embeddings −94%
@@ -39865,7 +39887,7 @@ t=2s  10 запросов пиком → блокировка (403) на 24 ча
 </blockquote>
 <p>Хорошая формулировка:</p>
 <blockquote>
-<p>«Реализуй на TypeScript функцию <code>callWithRetry(fn: () =&gt; Promise&lt;Response&gt;, opts: {maxAttempts: 4, baseDelayMs: 1000, maxDelayMs: 10000})</code>: retry при статусах 408/429/5xx, exponential backoff с full jitter (<code>random() * base</code>), при 429 — приоритет заголовку <code>Retry-After</code>, бюджет: не более <code>maxAttempts</code> попыток и не более <code>maxDelayMs</code> между попытками. Покрой тестами: не-retryable 4xx, 429 с Retry-After, синхронность ретраев двух экземпляров (недетерминизм jitter).»</p>
+<p>«Реализуй на TypeScript функцию <code>callWithRetry(fn: () =&gt; Promise&lt;Response&gt;, opts: {maxAttempts: 4, baseDelayMs: 1000, maxDelayMs: 10000})</code>: retry при статусах 408/429/500/502/503/504 и сетевых сбоях, exponential backoff с full jitter (<code>random() * base</code>), при 429 — приоритет заголовку <code>Retry-After</code>, бюджет: не более <code>maxAttempts</code> попыток и не более <code>maxDelayMs</code> между попытками. Покрой тестами: не-retryable 4xx, 429 с Retry-After, синхронность ретраев двух экземпляров (недетерминизм jitter).»</p>
 </blockquote>
 <p>Формула: конфигурация бюджета + семантика статусов + Retry-After + тесты.</p>
 <hr>
@@ -41837,7 +41859,7 @@ git diff --<span class="hljs-built_in">stat</span> main
 <tr>
 <td style="text-align:left">НК РФ, ст. 75</td>
 <td style="text-align:left">действующая</td>
-<td style="text-align:left">пени: 1/300 ключевой ставки за каждый день просрочки</td>
+<td style="text-align:left">пени: для организаций (2025–2026, п. 5.1) — 1/300 в дни 1–30, 1/150 в 31–90, 1/300 с 91-го; физлицам и ИП — 1/300 за весь период</td>
 </tr>
 <tr>
 <td style="text-align:left">НК РФ, ст. 76</td>
@@ -42126,7 +42148,7 @@ git diff --<span class="hljs-built_in">stat</span> main
 <tbody>
 <tr>
 <td style="text-align:left">пени</td>
-<td style="text-align:left">1/300 ключевой ставки за каждый день просрочки</td>
+<td style="text-align:left">организациям: 1/300 в дни 1–30, 1/150 в 31–90, 1/300 с 91-го; физлицам и ИП — 1/300</td>
 <td style="text-align:left">нужен расчёт «на сегодня», а не «на дату декларации»</td>
 </tr>
 <tr>
@@ -42743,8 +42765,8 @@ git diff --<span class="hljs-built_in">stat</span> main
 <td style="text-align:left"><strong>утратило силу</strong> с 09.06.2026 — ссылка на него устарела</td>
 </tr>
 <tr>
-<td style="text-align:left">НК РФ, ст. 75</td>
-<td style="text-align:left">действующая</td>
+<td style="text-align:left">НК РФ, ст. 75 (п. 5.1)</td>
+<td style="text-align:left">действующая, 2025–2026</td>
 <td style="text-align:left">пени: организациям — 1/300 в дни 1–30, 1/150 в 31–90, 1/300 с 91-го; физлицам и ИП — 1/300 за весь период</td>
 </tr>
 <tr>
@@ -43087,7 +43109,7 @@ Pre-flight:      проверка → «если подать, вот два р�
 <p>Хорошая формулировка:</p>
 <blockquote>
 <p>«В модуле 58 описаны сценарии декларации и условия освобождения от штрафа: уточнённая декларация подана до обнаружения недоимки при положительном сальдо ЕНС, покрывающем сумму с пенями.</p>
-<p>Задача: реализовать сценарий «вычет НДС по контрагенту, не сдавшему декларацию»: найти в декларации вычеты по контрагентам без сведений о представленной декларации на дату проверки, оценить пени (организациям: 1/300 в первые 30 дней, 1/150 с 31-го по 90-й, 1/300 с 91-го; физлицам и ИП — 1/300 за весь период) и сформировать сигнал.</p>
+<p>Задача: реализовать сценарий «вычет НДС по контрагенту, не сдавшему декларацию»: найти в декларации вычеты по контрагентам без сведений о представленной декларации на дату проверки, оценить пени (в 2025–2026 организациям: 1/300 в первые 30 дней, 1/150 с 31-го по 90-й, 1/300 с 91-го; физлицам и ИП — 1/300 за весь период) и сформировать сигнал.</p>
 <p>Границы: не пересчитывать налог; не предлагать «правильную сумму» — формулировки только в форме вопроса к бухгалтеру; не реализовывать остальные сценарии из модуля 58; правило хранить в конфиге с <code>effectiveFrom</code> и <code>source</code>.</p>
 <p>Критерии готовности:</p>
 <ul>
@@ -44330,7 +44352,7 @@ XML-формат метаданных встроенный в PDF как stream.
 <p><strong>Ключ операции у банка</strong> (<a href="#module-57">Модуль 57</a>)
 Идентификатор, позволяющий отличить ту же самую операцию от новой при повторной выгрузке выписки.</p>
 <p><strong>Ключевая ставка</strong> (<a href="#module-58">Модуль 58</a>)
-Параметр, из которого считаются пени по ст. 75 НК РФ. Для организаций с 2025 года: дни 1–30 — 1/300 ставки, 31–90 — 1/150, с 91-го — 1/300; для физлиц и ИП — 1/300 за весь период. Ставка меняется, поэтому пени считаются на дату расчёта, а не фиксируются константой.</p>
+Параметр, из которого считаются пени по ст. 75 НК РФ. Для организаций в 2025–2026 годах (п. 5.1 ст. 75 НК РФ): дни 1–30 — 1/300 ставки, 31–90 — 1/150, с 91-го — 1/300; для физлиц и ИП — 1/300 за весь период. Ставка меняется, поэтому пени считаются по ставке соответствующего периода, а не фиксируются константой.</p>
 <p><strong>Контроль, а не учёт</strong> (<a href="#module-58">Модуль 58</a>)
 Позиция продукта: система указывает на расхождение и формулирует вопрос, но никогда не называет правильную сумму и не формирует проводку. Ограничение удерживает ответственность за цифры на бухгалтере.</p>
 <p><strong>Контрольный разряд ИНН</strong> (<a href="#module-57">Модуль 57</a>)
@@ -44356,7 +44378,7 @@ XML-формат метаданных встроенный в PDF как stream.
 <p><strong>Приёмка результата</strong> (<a href="#module-55">Модуль 55</a>)
 Проверка выполненной работы по фиксированному порядку: состояние в git → команды проверки → объём диффа → отчёт. Отчёт без <code>git diff</code> пропускает и недоделанное, и лишнее: отчёт описывает намерение, дифф показывает реальность.</p>
 <p><strong>Пени</strong> (<a href="#module-58">Модуль 58</a>)
-Денежная сумма за просрочку по ст. 75 НК РФ: 1/300 ключевой ставки за каждый день для физлиц и ИП; для организаций — 1/300 в первые 30 дней, 1/150 с 31-го по 90-й и 1/300 с 91-го. Основной «тихий» расход, который растёт ежедневно и который пользователь замечает по отчёту, а не по факту.</p>
+Денежная сумма за просрочку по ст. 75 НК РФ: 1/300 ключевой ставки за каждый день для физлиц и ИП; для организаций в 2025–2026 годах (п. 5.1 ст. 75) — 1/300 в первые 30 дней, 1/150 с 31-го по 90-й и 1/300 с 91-го. Основной «тихий» расход, который растёт ежедневно и который пользователь замечает по отчёту, а не по факту.</p>
 <p><strong>Первичка</strong> (<a href="#module-56">Модуль 56</a>)
 Совокупность первичных учётных документов. Часть принадлежит контрагентам и государственным системам, поэтому проверить можно только то, что реально получено.</p>
 <p><strong>Порог приостановления операций</strong> (<a href="#module-58">Модуль 58</a>)

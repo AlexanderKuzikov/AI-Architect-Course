@@ -165,7 +165,7 @@ Node.js event loop блокируется только CPU-bound операци�
 Медленный HTTP-запрос | Retry, CDN, кэш      | Worker Threads
 Медленный fs.readFile | Нормально, libuv     | Worker Threads
 CPU: парсинг 50MB CSV | ✅ Worker Threads    |
-CPU: bcrypt с 12 cost | ✅ Worker Threads    |
+CPU: bcrypt с 12 cost | ✅ Worker Threads (bcryptjs; нативный async bcrypt — libuv pool) |
 CPU: Sharp resize     | ✅ Worker Threads    |
 CPU: PDF rendering    | ✅ Worker Threads    |
 ```
@@ -357,7 +357,7 @@ export const imagePool = new Piscina({
 
 export const hashPool = new Piscina({
   filename: resolve(__dirname, './workers/hash.js'),
-  maxThreads: 8,   // bcrypt с libuv, больше потоков = больше throughput
+  maxThreads: 8,   // для bcryptjs; нативный async bcrypt ограничен UV_THREADPOOL_SIZE (default 4)
   maxQueue: 200,
 })
 

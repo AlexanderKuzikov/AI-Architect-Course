@@ -441,7 +441,7 @@ function rateLimitHeaders(rateLimiterRes: RateLimiterRes) {
   return {
     'RateLimit-Limit': rateLimiterRes.remainingPoints + rateLimiterRes.consumedPoints,
     'RateLimit-Remaining': Math.max(0, rateLimiterRes.remainingPoints),
-    'RateLimit-Reset': Math.ceil(rateLimiterRes.msBeforeNext / 1000), // Unix-секунды до сброса
+    'RateLimit-Reset': Math.ceil(rateLimiterRes.msBeforeNext / 1000), // секунды ДО сброса (не Unix-timestamp)
     'Retry-After': Math.ceil(rateLimiterRes.msBeforeNext / 1000),
   }
 }
@@ -524,6 +524,8 @@ Rate limiting — не «защита от спама», а **планирова
 // Два лимитера на один ключ — приоритетный пул и общий
 const critical = new RateLimiterRedis({ storeClient: redis, keyPrefix: 'rl:critical', points: 300, duration: 86400 });  // 30% от 1000 RPD
 const general  = new RateLimiterRedis({ storeClient: redis, keyPrefix: 'rl:general',  points: 700, duration: 86400 });  // 70%
+// Важно: окно rate-limiter-flexible стартует с первого consume, это не UTC midnight.
+// Для суточного окна по UTC — ключ с датой: `${keyPrefix}:${new Date().toISOString().slice(0, 10)}`
 ```
 
 2. **Учёт окон сброса**: RPM-окно (rolling 60s) и RPD-окно (UTC midnight) — разные счётчики. Лимитер по RPD без учёта RPM ловил 429 от самого Groq: 60 запросов за минуту при лимите 30 RPM = 429, хотя RPD ещё не исчерпан.

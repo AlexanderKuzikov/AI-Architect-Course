@@ -801,28 +801,35 @@ async function* saxStreamRows(
 
   const rows: string[][] = [];
 
+  let inInlineStr = false;
+  let cellHasValue = false;
+
   await new Promise<void>((resolve, reject) => {
     parser.on('opentag', (node) => {
       if (node.name === 'row') { inRow = true; currentRow = []; }
-      if (node.name === 'c')  { inCell = true; currentType = node.attributes['t'] as string ?? ''; currentValue = ''; }
-      if (node.name === 'v')  { inValue = true; }
+      if (node.name === 'c')  { inCell = true; currentType = node.attributes['t'] as string ?? ''; currentValue = ''; cellHasValue = false; }
+      if (node.name === 'v')  { inValue = true; cellHasValue = true; }
+      if (node.name === 'is') { inInlineStr = true; }
+      if (node.name === 't' && inInlineStr) { cellHasValue = true; }
     });
 
     parser.on('text', (text) => {
-      if (inValue) currentValue += text;
+      if (inValue || inInlineStr) currentValue += text;
     });
 
     parser.on('closetag', (name) => {
-      if (name === 'v') {
-        inValue = false;
+      if (name === 'v') inValue = false;
+      if (name === 'is') inInlineStr = false;
+      if (name === 'c') {
         if (inCell) {
           const resolved = currentType === 's'
             ? (sharedStrings[parseInt(currentValue)] ?? '')
             : currentValue;
-          currentRow.push(resolved);
+          // пустая ячейка без <v>/<is> добавляет '' — иначе колонки сдвинутся
+          currentRow.push(cellHasValue ? resolved : '');
         }
+        inCell = false;
       }
-      if (name === 'c') inCell = false;
       if (name === 'row') {
         inRow = false;
         rows.push([...currentRow]);
@@ -839,10 +846,14 @@ async function* saxStreamRows(
 }
 
 function parseSharedStrings(xml: string): string[] {
-  // Упрощённый парсер shared strings через regexp — только для демонстрации
-  // В production — SAX или xmldom
-  return [...xml.matchAll(/<si>[\s\S]*?<t[^>]*>([\s\S]*?)<\/t>[\s\S]*?<\/si>/g)]
-    .map(m => m[1].replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>'));
+  // Упрощённый парсер: rich text — склеиваем все <t> внутри <si>;
+  // в production — SAX/библиотека с полным XML-энтити-декодированием
+  return [...xml.matchAll(/<si>([\s\S]*?)<\/si>/g)].map(([, si]) => {
+    const runs = [...si.matchAll(/<t[^>]*>([\s\S]*?)<\/t>/g)].map(m => m[1]);
+    return runs.join('')
+      .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"').replace(/&apos;/g, "'");
+  });
 }
 ```
 
@@ -882,7 +893,9 @@ function addSheetToExisting(
     `<row r="${rowIdx + 1}">${
       row.map((cell, colIdx) => {
         const addr = `${colIndexToLetter(colIdx + 1)}${rowIdx + 1}`;
-        const isNum = typeof cell === 'number' || /^-?\d+(\.\d+)?$/.test(cell);
+        // Тип не угадываем по виду строки: "00123"/20-значный счёт станут числом
+        // с потерей ведущих нулей и точности. Число — только если это number в данных.
+        const isNum = typeof cell === 'number';
         if (isNum) {
           return `<c r="${addr}"><v>${cell}</v></c>`;
         }
@@ -1051,7 +1064,7 @@ WorkbookReader. 50K строк × 10 колонок = 500K ячеек, долж�
 
 ```typescript
 const reader = new ExcelJS.stream.xlsx.WorkbookReader(filePath, {
-  sharedStrings: 'cache',    // ← LRU кэш, казалось бы
+  sharedStrings: 'cache',    // держит все shared strings в памяти
   styles: 'ignore',
 });
 ```
@@ -1059,12 +1072,13 @@ const reader = new ExcelJS.stream.xlsx.WorkbookReader(filePath, {
 Причина: 1С генерирует **уникальные строки** для каждой ячейки с
 названиями товаров. «Шуруп 5×20 оцинкованный», «Гайка М8
 нержавеющая» — каждая строка уникальна. SharedStrings.xml вырос до
-12 МБ (50K уникальных строк). LRU кэш с дефолтным размером не
-вмещал все строки — cache miss на каждой второй ячейке.
+12 МБ (50K уникальных строк). В режиме `cache` WorkbookReader держит
+shared strings в памяти целиком — настраиваемого LRU-размера у него
+нет; узкое место — объём строк и XML-парсинг, а не вытеснение кэша.
 
 ```
-WorkbookReader + default cache: ~4 минуты на файл
-WorkbookReader + cache увеличен до 100K: ~2.5 минуты
+Последовательное чтение 50K строк: десятки секунд — минут, зависит от числа колонок
+Лечится батчами, отказом от лишних колонок и парсером без DOM
 ```
 
 **Вторая проблема — числа из 1С как строки.** 1С экспортирует

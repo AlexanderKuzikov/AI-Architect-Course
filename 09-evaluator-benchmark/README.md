@@ -465,6 +465,8 @@ async def pairwise_with_debiasing(
     # Прогон 2: B vs A (reversed)
     result_2 = await judge_llm.compare(input_text, output_b, output_a)
 
+    # compare(input, first, second) возвращает "A", если победил ПЕРВЫЙ аргумент, "B" — второй.
+    # В reversed-вызове первый аргумент — output_b, поэтому result_1=="A" и result_2=="B" = победа A.
     # Консистентный результат — надёжная оценка
     if result_1 == "A" and result_2 == "B":
         return {"winner": "A", "confidence": "high"}

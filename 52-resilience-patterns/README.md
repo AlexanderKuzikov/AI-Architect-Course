@@ -621,7 +621,7 @@ Retry без координации — не resilience, а **мультипли
 > «Добавь ретрай к HTTP-запросу»
 
 Хорошая формулировка:
-> «Реализуй на TypeScript функцию `callWithRetry(fn: () => Promise<Response>, opts: {maxAttempts: 4, baseDelayMs: 1000, maxDelayMs: 10000})`: retry при статусах 408/429/5xx, exponential backoff с full jitter (`random() * base`), при 429 — приоритет заголовку `Retry-After`, бюджет: не более `maxAttempts` попыток и не более `maxDelayMs` между попытками. Покрой тестами: не-retryable 4xx, 429 с Retry-After, синхронность ретраев двух экземпляров (недетерминизм jitter).»
+> «Реализуй на TypeScript функцию `callWithRetry(fn: () => Promise<Response>, opts: {maxAttempts: 4, baseDelayMs: 1000, maxDelayMs: 10000})`: retry при статусах 408/429/500/502/503/504 и сетевых сбоях, exponential backoff с full jitter (`random() * base`), при 429 — приоритет заголовку `Retry-After`, бюджет: не более `maxAttempts` попыток и не более `maxDelayMs` между попытками. Покрой тестами: не-retryable 4xx, 429 с Retry-After, синхронность ретраев двух экземпляров (недетерминизм jitter).»
 
 Формула: конфигурация бюджета + семантика статусов + Retry-After + тесты.
 

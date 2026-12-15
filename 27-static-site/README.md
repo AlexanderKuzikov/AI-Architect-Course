@@ -304,7 +304,7 @@ export async function generateStaticParams() {
   const posts = await db.posts.findMany({
     where: { publishedAt: { not: null } },
     orderBy: { views: 'desc' },
-    take: process.env.CI ? 1000 : 100,  // меньше в CI для быстрой сборки
+    take: process.env.CI ? 100 : 1000,  // меньше в CI для быстрой сборки
   })
   return posts.map(p => ({ slug: p.slug }))
 }
