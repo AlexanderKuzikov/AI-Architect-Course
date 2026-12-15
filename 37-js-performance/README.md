@@ -566,7 +566,7 @@ async function processLargeArray(items: Item[]): Promise<Result[]> {
 
 **`scheduler.postTask()` и Safari < 15.4**: Baseline 2024 означает Safari 15.4+. Для более старых — полифил через `MessageChannel` или `setTimeout`. 
 
-**Почему это важно архитектору:** `scheduler.yield()` — правильная замена `setTimeout(fn, 0)` для chunking. setTimeout добавляет минимум 4ms задержку. yield — немедленное продолжение после обработки приоритетных задач.
+**Почему это важно архитектору:** `scheduler.yield()` — правильная замена `setTimeout(fn, 0)` для chunking. У вложенного setTimeout (вложенность > 5) появляется минимум 4 мс, в Node — 1 мс; yield — немедленное продолжение после обработки приоритетных задач.
 
 ---
 

@@ -322,10 +322,10 @@ import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http'
 import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-http'
 import { PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics'
 import { getNodeAutoInstrumentations } from '@opentelemetry/auto-instrumentations-node'
-import { Resource } from '@opentelemetry/resources'
+import { resourceFromAttributes } from '@opentelemetry/resources'
 
 const sdk = new NodeSDK({
-  resource: new Resource({
+  resource: resourceFromAttributes({
     'service.name': process.env.SERVICE_NAME ?? 'api',
     'service.version': process.env.APP_VERSION ?? '0.0.0',
     'deployment.environment': process.env.NODE_ENV ?? 'development',
@@ -516,7 +516,7 @@ function shouldLog(req: Request, res: Response): boolean {
 ## Антипаттерны
 
 **1. `console.log` в production**
-`console.log` синхронно записывает в stdout — блокирует event loop при высокой нагрузке. Pino асинхронен. Ещё хуже: console.log не структурирован — невозможно автоматически парсить.
+`console.log` пишет в stdout синхронно для TTY/файла (асинхронно только для pipe на POSIX) — при высокой нагрузке блокирует event loop. Pino в stdout тоже синхронен по умолчанию; асинхронность даёт transport или `sync: false`. Главное — `console.log` не структурирован: невозможно автоматически парсить.
 
 **2. Логировать в файл напрямую**
 `pino({ transport: { target: 'pino/file', destination: '/app/logs/app.log' } })` — нарушает принцип 12-factor app. Файл нужно ротировать, собирать, следить за дисковым пространством. stdout → агрегатор.
@@ -599,7 +599,7 @@ CourtDesk — сбор судебных дел + API для 1С-клиента (
 
 ## Anti-checklist ☠️
 
-- [ ] `console.log` в production — синхронный, блокирует event loop, не структурирован
+- [ ] `console.log` в production — синхронный для TTY/файла, не структурирован
 - [ ] Логировать в файл напрямую — нарушает 12-factor app, нужен logrotate
 - [ ] Один глобальный logger без child — нет requestId, невозможно трассировать запрос
 - [ ] Логировать req/res целиком — тысячи полей, включая токены в headers

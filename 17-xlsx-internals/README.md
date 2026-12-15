@@ -322,22 +322,23 @@ function isDateFormat(numFmtId: number, formatCode: string): boolean {
     .replace(/"[^"]*"/g, '')   // убрать строки в кавычках
     .replace(/\[[^\]]*]/g, '') // убрать условные части [...]
     .toLowerCase();
-  return /[ymd]/.test(cleaned) && !//.test(cleaned);
+  return /[ymd]/.test(cleaned) && !/[0#]/.test(cleaned);
 }
 
 // Конвертер Excel serial number → Date
 function excelDateToJs(serial: number, is1904System = false): Date {
-  const offset = is1904System ? 24107 : 25569; // разница эпох
-  // Excel ошибочно считает 1900 високосным — поправка
-  const corrected = serial > 59 ? serial - 1 : serial;
-  return new Date((corrected - offset) * 86400 * 1000);
+  const offset = is1904System ? 24107 : 25569; // 1970-01-01 в системах 1900 / 1904
+  // Excel считает 1900 високосным: у серийных номеров до 60-го дня сдвиг на сутки
+  const days = !is1904System && serial < 60 ? serial - offset - 1 : serial - offset;
+  return new Date(days * 86400 * 1000);
 }
 
 // JS Date → Excel serial
 function jsDateToExcel(date: Date, is1904System = false): number {
   const offset = is1904System ? 24107 : 25569;
   const serial = date.getTime() / (86400 * 1000) + offset;
-  return serial > 59 ? serial + 1 : serial;
+  // до 1 марта 1900 (serial < 61) поправка на фиктивный 29 февраля не нужна
+  return !is1904System && serial < 61 ? serial - 1 : serial;
 }
 ```
 
@@ -883,9 +884,7 @@ function addSheetToExisting(
         const addr = `${colIndexToLetter(colIdx + 1)}${rowIdx + 1}`;
         const isNum = typeof cell === 'number' || /^-?\d+(\.\d+)?$/.test(cell);
         if (isNum) {
-          ```
           return `<c r="${addr}"><v>${cell}</v></c>`;
-          ```
         }
         // ✅ escape XML спецсимволов
         const escaped = String(cell)

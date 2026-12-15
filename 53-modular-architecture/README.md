@@ -221,7 +221,7 @@ export interface CaseStore {
 export interface CaseStore {
   find(id: CaseId): Promise<Case | null>;
   listByCourt(court: CourtRef): Promise<readonly Case[]>;
-  save(case: Case): Promise<void>;
+  save(item: Case): Promise<void>;
 }
 ```
 
@@ -283,8 +283,8 @@ export function main(env: NodeJS.ProcessEnv): void {
 // ❌ Ambient: откуда взялся logger — не видно
 export async function handleCase(id: string) {
   logger.info('start');          // откуда logger?
-  const case = await store.find(id);  // откуда store?
-  return case;
+  const item = await store.find(id);  // откуда store?
+  return item;
 }
 ```
 

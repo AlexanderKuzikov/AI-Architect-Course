@@ -577,7 +577,7 @@ Thinking-токены:
 
 - Потребляют context window наравне с обычными токенами
 - Увеличивают TTFT (prefill + decode фаза thinking)
-- Не входят в финальный вывод (не тарифицируются у большинства API)
+- Не входят в финальный текст ответа, но тарифицируются как output-токены у OpenAI, Anthropic, Google
 - При constrained decoding — **применяются только к финальному выводу**,  
 не к thinking-блоку
 
@@ -884,14 +884,14 @@ async def stream_response(messages: list[dict]):
             if delta:
                 yield delta
 
-# ❌ Streaming для structured output — не нужен
-# Constrained decoding требует полного токена для валидации схемы
-# Streaming JSON парсить на лету нестабильно
+# Streaming для structured output возможен: constrained decoding проверяет грамматику пошагово.
+# Но частичные JSON-дельты — не готовый результат: парсить их как объект нельзя,
+# финальный JSON валидируем после завершения потока.
 response = client.chat.completions.create(
     model=MODEL,
     messages=messages,
     response_format={"type": "json_schema", ...},
-    stream=False  # ← явно выключить для structured output
+    stream=True  # дельты показываем пользователю, финальный JSON — после [DONE]
 )
 ```
 

@@ -407,7 +407,7 @@ const article = {
   "image": post.data.coverImage,
 }
 ---
-<script type="application/ld+json" set:html={JSON.stringify(article)} />
+<script type="application/ld+json" set:html={JSON.stringify(article).replace(/</g, '\\u003c')} />
 ```
 
 ### Граничные случаи — где ломается

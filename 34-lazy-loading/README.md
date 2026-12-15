@@ -151,7 +151,7 @@ Split (отдельный chunk):
 
 **`loading="lazy"` и CSS background**: атрибут работает только на `<img>` и `<iframe>`. CSS `background-image` — нативно не поддерживается. Нужен IntersectionObserver (раздел 3).
 
-**threshold браузера**: Chrome загружает lazy images когда они примерно в 1250px (LTE) или 2500px (4G) от viewport — не точно на границе. Это намеренно: preload buffer. Нельзя контролировать точный порог.
+**threshold браузера**: Chrome загружает lazy images когда они примерно в 1250px (быстрое соединение, 4G) или 2500px (медленное, 3G и ниже) от viewport — не точно на границе. Это намеренно: preload buffer. Нельзя контролировать точный порог.
 
 **Почему это важно архитектору:** нативный `loading="lazy"` без `width`/`height` → CLS. Браузер не знает размер до загрузки → layout shift при появлении изображения. `width` + `height` обязательны.
 
@@ -228,7 +228,7 @@ async function lazyLoadChart(container: HTMLElement) {
 
 **rootMargin и cross-origin iframes**: `rootMargin` не работает когда observer используется внутри cross-origin iframe — возвращает `rootMargin: "0px"`. Для embedded виджетов — fallback на scroll event.
 
-**IntersectionObserver и display:none**: элементы с `display: none` или visibility: hidden никогда не пересекают viewport (нет intersection). `isIntersecting` всегда false. Для toggle visibility — использовать `opacity: 0` или `height: 0`.
+**IntersectionObserver и display:none**: элементы с `display: none` не имеют layout box и не пересекают viewport — `isIntersecting` всегда false. `visibility: hidden` место в layout сохраняет, и пересечение отслеживается. Для скрытия анимацией — `opacity: 0`, для полного исключения из потока — `display: none` или `height: 0`.
 
 **Почему это важно архитектору:** IntersectionObserver — не полная замена нативного `loading="lazy"`. Нативный использует browser preloader (сканирует HTML до парсинга DOM). IntersectionObserver — только после DOM ready. Для `<img>` — всегда нативный атрибут.
 

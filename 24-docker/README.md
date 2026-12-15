@@ -146,7 +146,7 @@ COPY . .
 RUN npm run test:ci    # запустить тесты на этом stage
 
 FROM base AS build
-RUN npm ci --omit=dev
+# devDependencies уже стоят в base: build нужен tsc и остальной toolchain
 COPY src/ ./src
 RUN npm run build
 
@@ -324,10 +324,12 @@ process.on('SIGTERM', async () => {
 ```
 
 ```bash
+# --tmpfs /tmp — разрешить запись только в /tmp
+# --tmpfs /app/logs — и в logs, если нужно
 docker run \
   --read-only \
-  --tmpfs /tmp \           # разрешить запись только в /tmp
-  --tmpfs /app/logs \      # и в logs если нужно
+  --tmpfs /tmp \
+  --tmpfs /app/logs \
   myapp
 ```
 
@@ -378,9 +380,10 @@ docs/
 **Capabilities**: даже non-root процесс может иметь Linux capabilities. Дропать все явно:
 
 ```bash
+# --cap-add NET_BIND_SERVICE — только если нужен порт < 1024
 docker run \
   --cap-drop ALL \
-  --cap-add NET_BIND_SERVICE \  # только если нужен порт < 1024
+  --cap-add NET_BIND_SERVICE \
   myapp
 ```
 
@@ -501,16 +504,17 @@ PDFium WASM (чистый Node.js, без native deps) уберёт систем
 ```
 # Финальный Dockerfile (реальный)
 FROM node:24-alpine AS runner
+RUN apk add --no-cache tini   # в node:alpine tini нет — ставим до USER
 USER node                          # не root
 COPY --chown=node:node dist/ dist/
 COPY --chown=node:node node_modules/ node_modules/
-ENTRYPOINT ["tini", "--"]          # PID 1: сигналы работают
+ENTRYPOINT ["tini", "--"]          # PID 1: reaping зомби и форвард сигналов
 CMD ["node", "dist/server.js"]
 ```
 
 ### Грабли, найденные в production
 
-1. **`ENTRYPOINT ["node", ...]` без tini**: контейнер с Node как PID 1 не обрабатывает SIGTERM — `docker stop` убивает через SIGKILL после таймаута, graceful shutdown не работает. tini как ENTRYPOINT — обязателен, а не «для красоты».
+1. **Node без shutdown-хендлера и tini**: сигнал SIGTERM до PID 1 дойдёт, но без `process.on('SIGTERM')` Node завершится, не дождавшись in-flight запросов; а shell-форма `CMD` (`sh -c ...`) сигнал съедает и до node не доносит. `tini` как ENTRYPOINT — обязателен для reaping зомби и форварда сигналов дочерним процессам, а не «для красоты».
 2. **Холодный старт WASM**: PDFiumLibrary инициализируется 500ms–1s — в контейнере это значит медленный старт при каждом рестарте/масштабировании. Модель инициализируется один раз при старте процесса, а не по запросу.
 3. **82 MB ≠ быстро**: сжатие образа не компенсирует ~10 МБ WASM-бинаря при каждой загрузке слоя в CI/CD — docker-слой кэшируется, но при cold pull выигрыш всё равно в 8× против 680 MB.
 

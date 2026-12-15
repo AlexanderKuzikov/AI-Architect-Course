@@ -46,7 +46,7 @@ API-контракт — не документация, а **интерфейс 
 ```
 Команда A (CourtDesk)                    Команда B (1С, бухгалтерия)
    │                                             │
-   │  контракт: OpenAPI 3.1 spec ───────────────►│
+   │  контракт: OpenAPI 3.2 spec ───────────────►│
    │  (ресурсы, коды, форматы, версия)            │
    │                                             │
    │  релиз v1.2  ───────────────────────────────►│  интеграция на 1С-версии v1
@@ -68,13 +68,13 @@ jobs:
   contract:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Validate OpenAPI spec
         run: npx @redocly/cli lint api/openapi.yaml
       - name: Contract tests (server agrees with spec)
         run: go test ./internal/api/... -run Contract
-      - name: Example snapshots (spec agrees with reality)
-        run: npx @redocly/cli preview-docs api/openapi.yaml --silent
+      - name: Docs build
+        run: npx @redocly/cli build-docs api/openapi.yaml -o dist/api-docs.html
 ```
 
 ### Граничные случаи — где ломается
@@ -223,14 +223,16 @@ https://api.courtdesk.ru/v2/cases
 | Удаление поля | ❌ v2 | убрали `previous_number` |
 | Изменение формата (дата-строка → ISO) | ❌ v2 | 1С парсил `DD.MM.YYYY` |
 
-**Deprecation policy — письменная и измеряемая:** заголовок `Deprecation: true` + `Sunset: <дата>` на старых эндпоинтах, минимум 12 месяцев между объявлением и удалением, шлюз логирует клиентов, которые ещё ходят в старую версию.
+**Deprecation policy — письменная и измеряемая:** заголовок `Deprecation: @<unix-время>` (RFC 9745, Structured Field Date) + `Sunset: <HTTP-date>` (RFC 8594) на старых эндпоинтах, минимум 12 месяцев между объявлением и удалением, шлюз логирует клиентов, которые ещё ходят в старую версию.
 
 ### Реализация: заголовки deprecation
 
 ```go
 // Заголовки deprecated-эндпоинта (net/http, Go 1.27)
-w.Header().Set("Deprecation", "true")
-w.Header().Set("Sunset", "2027-08-01T00:00:00Z")
+// RFC 9745: Deprecation — Structured Field Date, Unix-время с @
+// RFC 8594: Sunset — HTTP-date в формате IMF-fixdate
+w.Header().Set("Deprecation", "@1817078400")                    // 2027-08-01T00:00:00Z
+w.Header().Set("Sunset", "Sun, 01 Aug 2027 00:00:00 GMT")
 w.Header().Set("Link", `</docs/v2/migration>; rel="deprecation"`)
 ```
 
@@ -386,7 +388,7 @@ func writeError(w http.ResponseWriter, status int, code, msg string, details map
 
 **Ошибка без деталей.** 400 без указания, какое поле невалидно: 1С-разработчик угадывает. `details` с машинным указанием поля (`{"field": "case_number", "reason": "unparseable"}`) превращает баг-репорты в фиксы.
 
-**409 vs 422.** 422 — «запрос не может быть выполнен по данным» (повторный импорт с другим содержимым — конфликт), 409 — «состояние ресурса мешает» (дело закрыто, событие нельзя добавить). Путаница кодов = кривая обработка у клиента: он перестаёт различать retryable и не-retryable.
+**409 vs 422.** 409 Conflict — конфликт с текущим состоянием ресурса или дубликат с другим содержимым (дело уже существует, повторный импорт с другим телом); 422 Unprocessable Content — семантическая ошибка валидации (номер дела не прошёл нормализацию). Путаница кодов = кривая обработка у клиента: он перестаёт различать retryable и не-retryable.
 
 **Слишком разговорчивые 5xx.** Тело с трассировкой стека в ответе — утечка и мусор. 5xx — код + request_id, трассировка — в лог сервера.
 
@@ -738,7 +740,7 @@ CourtDesk живёт в доверенной локалке без автори�
 > «Сделай API для дел суда»
 
 Хорошая формулировка:
-> «Спроектируй OpenAPI 3.1 контракт для модуля CourtDesk: ресурсы `courts`, `cases`, `case_events`, `case_participants`, `documents`. Все пути под префиксом `/v1`. Версия в URL, не в заголовке. Для каждого ресурса — GET списка (пагинация cursor, query-параметры `limit` ≤ 1000, `cursor`, `updated_after`), GET по id, POST создания с идемпотентностью по бизнес-ключу `(court_id, case_number)`. Опиши схему ошибки: `{code, message, details, request_id}`. Проверь линтером (@redocly/cli lint).»
+> «Спроектируй OpenAPI 3.2 контракт для модуля CourtDesk: ресурсы `courts`, `cases`, `case_events`, `case_participants`, `documents`. Все пути под префиксом `/v1`. Версия в URL, не в заголовке. Для каждого ресурса — GET списка (пагинация cursor, query-параметры `limit` ≤ 1000, `cursor`, `updated_after`), GET по id, POST создания с идемпотентностью по бизнес-ключу `(court_id, case_number)`. Опиши схему ошибки: `{code, message, details, request_id}`. Проверь линтером (@redocly/cli lint).»
 
 Формула: конкретные ресурсы + версия в URL + пагинация + идемпотентность + контракт ошибок + линтер.
 
@@ -783,7 +785,7 @@ CourtDesk живёт в доверенной локалке без автори�
 ## Чеклист архитектора
 
 ### Контракт
-- [ ] OpenAPI 3.1 — единственный source of truth, контрактные тесты в CI
+- [ ] OpenAPI 3.2 — единственный source of truth, контрактные тесты в CI
 - [ ] Поля только добавляются; семантические изменения — новая версия
 - [ ] Плоские объекты, ISO 8601 UTC, суммы — строки/копейки, поля на английском
 - [ ] Enum-расширение согласовано с обработкой unknown-значений

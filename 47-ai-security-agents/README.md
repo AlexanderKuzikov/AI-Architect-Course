@@ -151,7 +151,7 @@ function isSecretField(k: string): boolean { return SECRET_FIELDS.has(k.toLowerC
 // Access Provider: агент получает scoped token, не полные credentials
 async function getScopedToken(userId: string, scopes: string[], ttlMs: number): Promise<string> {
   // Vault: выдаёт токен с лимитами и сроком, а не хранимое значение
-  return vault.issue(u: userId, scopes, ttlMs);
+  return vault.issue(userId, scopes, ttlMs);
 }
 ```
 

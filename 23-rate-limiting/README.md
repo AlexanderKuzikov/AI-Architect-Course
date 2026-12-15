@@ -253,10 +253,10 @@ async function applyRateLimit(req: Request, res: Response, next: NextFunction) {
       try {
         await rateLimiterMemory.consume(key)
         next()
-      } catch {
-        res.status(429).set(rateLimitHeaders(rejRes)).json({
+      } catch (memRej) {
+        res.status(429).set(rateLimitHeaders(memRej)).json({
           error: 'Too Many Requests',
-          retryAfter: Math.ceil(rejRes.msBeforeNext / 1000),
+          retryAfter: Math.ceil(memRej.msBeforeNext / 1000),
         })
       }
     } else {
@@ -507,8 +507,8 @@ Rate limiting — не «защита от спама», а **планирова
 
 ```typescript
 // Два лимитера на один ключ — приоритетный пул и общий
-const critical = new RateLimiterRedis({ points: 300, duration: 86400 });  // 30% от 1000 RPD
-const general  = new RateLimiterRedis({ points: 700, duration: 86400 });  // 70%
+const critical = new RateLimiterRedis({ storeClient: redis, keyPrefix: 'rl:critical', points: 300, duration: 86400 });  // 30% от 1000 RPD
+const general  = new RateLimiterRedis({ storeClient: redis, keyPrefix: 'rl:general',  points: 700, duration: 86400 });  // 70%
 ```
 
 2. **Учёт окон сброса**: RPM-окно (rolling 60s) и RPD-окно (UTC midnight) — разные счётчики. Лимитер по RPD без учёта RPM ловил 429 от самого Groq: 60 запросов за минуту при лимите 30 RPM = 429, хотя RPD ещё не исчерпан.

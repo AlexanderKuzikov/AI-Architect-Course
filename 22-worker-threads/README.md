@@ -206,10 +206,13 @@ worker1.postMessage({ sharedBuffer, range: [0, 499] })
 worker2.postMessage({ sharedBuffer, range: [500, 999] })
 
 // worker.ts — оба воркера пишут в одну память
-const { sharedBuffer, range } = workerData
-const shared = new Int32Array(sharedBuffer)
-const [start, end] = range
-for (let i = start; i <= end; i++) shared[i] *= 2
+// Сообщение пришло через postMessage, значит читаем его из parentPort, а не из workerData
+import { parentPort } from 'node:worker_threads'
+parentPort!.on('message', ({ sharedBuffer, range }) => {
+  const shared = new Int32Array(sharedBuffer)
+  const [start, end] = range
+  for (let i = start; i <= end; i++) shared[i] *= 2
+})
 ```
 
 ### Atomics — thread-safe операции

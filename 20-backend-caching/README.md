@@ -302,7 +302,8 @@ export class RedisCache {
     await this.redis.del(this.key(key));
   }
 
-  // Атомарный get-or-set (без stampede — через SET NX)
+  // Best-effort get-or-set: НЕ атомарный — на промахе параллельные запросы
+  // все вызовут factory(). Защита от stampede — single-flight/SET NX lock ниже.
   async getOrSet<T>(
     key: string,
     factory: () => Promise<T>,
@@ -665,6 +666,7 @@ Cache stampede (thundering herd для кэша):
 
 ```typescript
 import { Redis } from 'ioredis';
+import { randomUUID } from 'node:crypto';
 
 const LOCK_TTL = 10; // секунды
 
@@ -679,9 +681,10 @@ async function getOrSetWithLock<T>(
   if (cached !== null) return JSON.parse(cached) as T;
 
   const lockKey = `lock:${key}`;
+  const lockToken = randomUUID();
 
   // 2. Попробовать взять lock (SET NX = только если не существует)
-  const lockAcquired = await redis.set(lockKey, '1', 'EX', LOCK_TTL, 'NX');
+  const lockAcquired = await redis.set(lockKey, lockToken, 'EX', LOCK_TTL, 'NX');
 
   if (lockAcquired === 'OK') {
     // Мы держим lock — вычислить и закэшировать
@@ -690,7 +693,12 @@ async function getOrSetWithLock<T>(
       await redis.setex(key, ttlSeconds, JSON.stringify(value));
       return value;
     } finally {
-      await redis.del(lockKey); // освободить lock
+      // Освобождаем только свой lock: сравнить token и удалить атомарно,
+      // иначе после истечения TTL можно снести чужой lock
+      await redis.eval(
+        "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end",
+        1, lockKey, lockToken
+      );
     }
   } else {
     // Другой процесс держит lock — подождать и прочитать из кэша
@@ -718,11 +726,13 @@ async function getOrSetWithLock<T>(
 
 function shouldEarlyRefresh(
   remainingTtlMs: number,
-  beta: number = 1.0 // выше = агрессивнее обновление
+  ttlMs: number,
+  beta: number = 0.3 // выше = агрессивнее обновление
 ): boolean {
-  // Вероятность растёт экспоненциально по мере приближения TTL
-  // При 20% оставшегося TTL вероятность ~50%
-  const probability = Math.exp(-remainingTtlMs / (beta * 10_000));
+  // Вероятность считается от ДОЛИ оставшегося TTL, а не от абсолютных миллисекунд:
+  // при 20% остатка и beta=0.3 ≈ 51%, у края TTL стремится к 1
+  const fraction = Math.max(0, remainingTtlMs) / ttlMs;
+  const probability = Math.exp(-fraction / beta);
   return Math.random() < probability;
 }
 
@@ -737,7 +747,7 @@ async function getWithEarlyRefresh<T>(
 
   if (raw !== null) {
     // Возможно обновить досрочно (не блокируя текущий запрос)
-    if (shouldEarlyRefresh(ttlRemaining)) {
+    if (shouldEarlyRefresh(ttlRemaining, ttlSeconds * 1000)) {
       factory()
         .then(v => redis.setex(key, ttlSeconds, JSON.stringify(v)))
         .catch(console.error); // fire and forget

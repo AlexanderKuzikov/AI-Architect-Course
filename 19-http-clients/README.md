@@ -406,7 +406,7 @@ async function fetchCase(courtId: string, opts: { signal: AbortSignal }) {
     timeout: TIMEOUT_PROFILES.standard,   // connect/send/response
     signal: opts.signal,                  // отмена распространяется от вызывающего
     retry: { limit: 0 },                   // retry решает слой выше (модуль 52)
-  });
+  }).json();
 }
 ```
 
@@ -505,9 +505,11 @@ async function processWithTimeout<T>(
 app.post('/api/ai/process', async (req, res) => {
   const controller = new AbortController();
 
-  // Отменить запрос при закрытии HTTP соединения клиентом
-  req.on('close', () => {
-    if (!res.headersSent) {
+  // Отменить запрос, если клиент закрыл соединение досрочно.
+  // req уходит в 'close' и после штатного чтения тела, поэтому слушаем ответ
+  // и проверяем, что ответ ещё не дописан.
+  res.on('close', () => {
+    if (!res.writableEnded) {
       controller.abort(new Error('Client disconnected'));
     }
   });
@@ -631,10 +633,10 @@ async function callAiWithRetry(
     },
     {
       retries: maxAttempts - 1,
-      onFailedAttempt: (error) => {
+      onFailedAttempt: ({ error, attemptNumber, retriesLeft }) => {
         console.warn(
-          `[AI] Attempt ${error.attemptNumber} failed: ${error.message}. ` +
-          `${error.retriesLeft} retries left.`
+          `[AI] Attempt ${attemptNumber} failed: ${error.message}. ` +
+          `${retriesLeft} retries left.`
         );
       },
       // Exponential backoff: 1s → 2s → 4s → 8s (max 30s)
@@ -897,7 +899,7 @@ function parseOpenAiRateLimitHeaders(
 function parseDurationMs(value: string | null): number | undefined {
   if (!value) return undefined;
   let ms = 0;
-  const minutes = value.match(/(\d+)m/);
+  const minutes = value.match(/(\d+)m(?!s)/); // «m», но не «ms»
   const seconds = value.match(/(\d+\.?\d*)s/);
   const milliseconds = value.match(/(\d+)ms/);
   if (minutes) ms += parseInt(minutes) * 60_000;

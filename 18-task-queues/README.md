@@ -245,10 +245,11 @@ async function processPdfJob(
 
   if (operations.includes('ocr')) {
     await job.updateProgress(80);
-    // Если OCR сервис недоступен — UnrecoverableError не ретраит
+    // Временная недоступность OCR — обычная ошибка: BullMQ повторит задачу по backoff.
+    // UnrecoverableError здесь был бы неверен — он навсегда похоронит задачу.
     const ocrAvailable = await checkOcrService();
     if (!ocrAvailable) {
-      throw new UnrecoverableError('OCR сервис недоступен — задача отменена');
+      throw new Error('OCR сервис недоступен — повторим позже');
     }
     text = await runOcr(pdfPath);
   }

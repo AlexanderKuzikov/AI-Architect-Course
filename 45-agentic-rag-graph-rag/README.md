@@ -169,8 +169,10 @@ function filterTemporal(docs: Document[], asOfDate: Date): Document[] {
   return docs.filter(doc => {
     const validFrom = new Date(doc.validFrom);
     const validTo = doc.validTo ? new Date(doc.validTo) : null;
+    // supersededBy отдельно не фильтруем: если документ действовал на asOfDate,
+    // он и есть ответ на исторический вопрос, даже если позже был заменён
     return validFrom <= asOfDate && (!validTo || validTo >= asOfDate);
-  }).filter(doc => !doc.supersededBy);
+  });
 }
 ```
 

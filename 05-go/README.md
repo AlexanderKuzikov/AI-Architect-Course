@@ -447,14 +447,14 @@ func WorkerPool[T, R any](
 
   // Подаём задачи
   go func() {
+    defer close(jobCh)
     for job := range jobs {
       select {
       case jobCh <- job:
       case <-ctx.Done():
-        break
+        return // выходим из горутины, defer закроет jobCh
       }
     }
-    close(jobCh)
   }()
 
   for r := range resultCh {
@@ -1098,7 +1098,7 @@ go func() {
 }()
 ```
 
-```bash
+```text
 # CPU профиль — 30 секунд
 go tool pprof http://localhost:6060/debug/pprof/profile?seconds=30
 

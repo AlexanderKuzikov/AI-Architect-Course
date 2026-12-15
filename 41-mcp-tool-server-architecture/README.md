@@ -101,6 +101,8 @@ MCP — только transport и контракт. Вся security-полити
 **Tool** — действие, которое агент может вызвать. У tool должны быть: schema, validation, timeout, audit log, idempotency для write-операций.
 
 ```typescript
+import { z } from 'zod';
+
 // Минимальная декларация tool на сервере
 server.registerTool(
   'search_documents',
@@ -108,12 +110,8 @@ server.registerTool(
     title: 'Поиск документов',
     description: 'Полнотекстовый поиск по DMS. Возвращает нормализованные результаты.',
     inputSchema: {
-      type: 'object',
-      properties: {
-        query: { type: 'string', minLength: 3, description: 'Поисковый запрос' },
-        limit: { type: 'number', minimum: 1, maximum: 50, default: 10 },
-      },
-      required: ['query'],
+      query: z.string().min(3).describe('Поисковый запрос'),
+      limit: z.number().int().min(1).max(50).default(10),
     },
   },
   async ({ query, limit = 10 }) => {
@@ -134,17 +132,25 @@ server.registerTool(
 **Resource** — источник данных: документ, тикет, CRM-запись, лог инцидента. Resource не обязан быть файлом, это может быть virtual URI: `dms://documents/12345`.
 
 ```typescript
+import { ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
+
 server.registerResource(
-  'dms://documents/{id}',
+  'document',
+  new ResourceTemplate('dms://documents/{id}', { list: undefined }),
   {
     title: 'Документ DMS',
     mimeType: 'application/json',
     description: 'Метаданные документа. Содержимое — через tool get_document.',
   },
-  async (uri) => {
-    const id = uri.pathname.split('/').pop();
+  async (uri, { id }) => {
     const meta = await getDocumentMeta(id);
-    return { text: JSON.stringify(meta) };
+    return {
+      contents: [{
+        uri: uri.href,
+        mimeType: 'application/json',
+        text: JSON.stringify(meta),
+      }],
+    };
   }
 );
 ```
@@ -282,7 +288,11 @@ const controller = new AbortController();
 const timer = setTimeout(() => controller.abort(), 30_000);
 
 try {
-  await client.callTool('search_documents', { query }, { signal: controller.signal });
+  await client.callTool(
+    { name: 'search_documents', arguments: { query } },
+    undefined,
+    { signal: controller.signal },
+  );
 } catch (err) {
   if (controller.signal.aborted) {
     // tool может продолжать выполнение на сервере!
@@ -296,9 +306,11 @@ try {
 Критично: **отмена вызова на клиенте не отменяет выполнение на сервере**. Если tool создал тикет, а клиент отменил запрос — тикет создан. Поэтому write-tools обязаны иметь idempotency key:
 
 ```text
-POST /call_tool { tool: "create_ticket", args: {...}, idempotencyKey: "run-42" }
-→ повторный вызов с тем же key возвращает тот же результат, не создавая дубль
+tools/call { name: "create_ticket", arguments: { ..., idempotencyKey: "run-42" } }
+→ повторный вызов с тем же idempotencyKey в arguments возвращает тот же результат, не создавая дубль
 ```
+
+`idempotencyKey` — обычный аргумент tool в его схеме (или поле `_meta`), а не отдельное поле протокола MCP.
 
 ### Граничные случаи — где ломается
 

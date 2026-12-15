@@ -161,8 +161,9 @@ END $$;
 ALTER TABLE contracts ALTER COLUMN region SET NOT NULL;
 -- пауза: убедиться, что ни один инстанс не пишет NULL
 ALTER TABLE contracts DROP COLUMN legacy_region;
-DROP FUNCTION contracts_sync_region();
+-- сначала триггер: функция от него зависит и без CASCADE не удалится
 DROP TRIGGER contracts_region_sync ON contracts;
+DROP FUNCTION contracts_sync_region();
 ```
 
 ### Инструмент, который делает шаги 1–4 за один раз
@@ -270,12 +271,12 @@ function parseStage(raw: unknown): CaseStage {
 
 ```http
 HTTP/1.1 200 OK
-Deprecation: true
-Sunset: Sat, 30 Nov 2026 23:59:59 GMT
+Deprecation: @1796083199
+Sunset: Mon, 30 Nov 2026 23:59:59 GMT
 Link: <https://docs/api/v2/migration>; rel="deprecation"
 ```
 
-Депрекация работает, только если по ней есть метрика: кто из потребителей ещё шлёт старое. У 1С нет активной авторизации — придётся идентифицировать по `User-Agent`, по формату запроса или по имени базы в параметрах.
+Депрекация работает, только если по ней есть метрика: кто из потребителей ещё шлёт старое. Если потребитель не передаёт токен или ключ (например, 1С в старом контуре) — придётся идентифицировать по `User-Agent`, по формату запроса или по имени базы в параметрах.
 
 **Граничные случаи — где ломается:**
 
@@ -380,16 +381,21 @@ Canary на новой схеме БД не работает, если схем�
 # .github/workflows/deploy.yml
 jobs:
   migrate:
-    # Отдельная job: миграция применяется и коммитится ДО деплоя кода
-    - run: npm run migrate:up
-    - run: git add migrations/ && git commit -m "chore: миграция N применена"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # Отдельная job: миграция применяется ДО деплоя кода
+      - run: npm run migrate:up
   deploy:
     needs: migrate
-    # Код деплоится на expand-совместимую схему: старое поле ещё есть
-    - run: ./deploy.sh
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # Код деплоится на expand-совместимую схему: старое поле ещё есть
+      - run: ./deploy.sh
 ```
 
-Коммит миграции важен: он делает применённое состояние видимым в истории. Без него следующий деплой попытается применить ту же миграцию повторно.
+Повторный запуск не применит миграцию дважды: применённые версии трекает сам migration-runner (таблица `schema_migrations` у Flyway/golang-migrate), а не git. Коммитить миграции из CI не нужно — они уже в репозитории.
 
 **Граничные случаи — где ломается:**
 

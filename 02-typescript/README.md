@@ -266,12 +266,12 @@ node tools/lint/node_modules/eslint/bin/eslint.js --config tools/lint/eslint.con
 
 ```typescript
 // Без Generic — дублирование или потеря типов
-function firstItem(arr: number[]): number { return arr; }
-function firstItem(arr: string[]): string { return arr; }
+function firstNumber(arr: number[]): number | undefined { return arr[0]; }
+function firstString(arr: string[]): string | undefined { return arr[0]; }
 
 // С Generic — одна функция, типы сохраняются
 function firstItem<T>(arr: T[]): T | undefined {
-  return arr;
+  return arr[0];
 }
 
 const num = firstItem([1, 2, 3]);    // тип: number | undefined

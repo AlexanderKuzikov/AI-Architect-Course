@@ -93,7 +93,7 @@ React 18+ API: помечает state update как non-urgent (deferred). По�
 ## T
 
 **TBT (Total Blocking Time)**  
-Lab метрика: сумма времени Long Tasks (>50ms) между FCP и TTI. Коррелирует с INP в field data. Используется в Lighthouse budget для CI gates, так как INP нельзя измерить в lab условиях.
+Lab метрика: сумма превышения 50 мс по каждой Long Task (>50ms) между FCP и TTI (задача 250 мс даёт 200 мс TBT). Коррелирует с INP в field data. Используется в Lighthouse budget для CI gates, так как INP нельзя измерить в lab условиях.
 
 **TTFB (Time to First Byte)**  
 Время до получения первого байта HTML ответа. Влияет на LCP: медленный TTFB = поздний старт загрузки всего. Оптимизировать через CDN, edge caching, fast server response.

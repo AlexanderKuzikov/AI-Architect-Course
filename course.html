@@ -707,11 +707,10 @@ Worker Thread 2 (отдельный Event Loop)
 worker.<span class="hljs-title function_">postMessage</span>({ <span class="hljs-attr">buffer</span>: largeData });
 
 <span class="hljs-comment">// Zero-copy передача — право собственности ПЕРЕДАЁТСЯ (быстро)</span>
-<span class="hljs-comment">// После transfer largeBuffer в главном потоке становится пустым</span>
-worker.<span class="hljs-title function_">postMessage</span>(
-  { <span class="hljs-attr">buffer</span>: largeBuffer },
-  [largeBuffer]  <span class="hljs-comment">// transferList — список объектов для передачи</span>
-);
+<span class="hljs-comment">// В transferList идут ArrayBuffer; для Buffer/TypedArray — их .buffer</span>
+<span class="hljs-keyword">const</span> buffer = <span class="hljs-keyword">new</span> <span class="hljs-title class_">ArrayBuffer</span>(<span class="hljs-number">64</span> * <span class="hljs-number">1024</span> * <span class="hljs-number">1024</span>);
+worker.<span class="hljs-title function_">postMessage</span>({ buffer }, [buffer]);
+<span class="hljs-comment">// После transfer buffer в главном потоке становится пустым (byteLength = 0)</span>
 </code></pre>
 <p><strong><code>structuredClone()</code> — стандартный способ глубокого копирования:</strong></p>
 <pre class="hljs"><code><span class="hljs-comment">// Node.js 17+ — встроенный глубокий клон без зависимостей</span>
@@ -985,7 +984,9 @@ emitter.<span class="hljs-title function_">once</span>(<span class="hljs-string"
 
   <span class="hljs-variable language_">console</span>.<span class="hljs-title function_">log</span>(<span class="hljs-string">`Получен <span class="hljs-subst">${signal}</span>, завершаем...`</span>);
 
-  server.<span class="hljs-title function_">close</span>();
+  <span class="hljs-comment">// Дожидаемся закрытия сервера: новые соединения не принимаются,</span>
+  <span class="hljs-comment">// in-flight запросы дорабатывают до конца</span>
+  <span class="hljs-keyword">await</span> <span class="hljs-keyword">new</span> <span class="hljs-title class_">Promise</span>(<span class="hljs-function">(<span class="hljs-params">resolve</span>) =&gt;</span> server.<span class="hljs-title function_">close</span>(resolve));
   <span class="hljs-keyword">await</span> processingQueue.<span class="hljs-title function_">drain</span>();
   <span class="hljs-keyword">await</span> database.<span class="hljs-title function_">close</span>();
   <span class="hljs-keyword">await</span> state.<span class="hljs-title function_">save</span>();
@@ -1412,12 +1413,12 @@ node tools/lint/node_modules/eslint/bin/eslint.js --config tools/lint/eslint.con
 <p><strong>Почему это важно архитектора:</strong> major-релиз компилятора — это не только новые фичи и строгости. Это изменение формы API, на которой стоит весь инструментарий вокруг проекта. Проверять надо не «собирается ли проект», а «что ещё завязано на этот API и не сломается ли оно».</p>
 <h3 id="m02-generics-параметризованные-типы" tabindex="-1">Generics — параметризованные типы</h3>
 <pre class="hljs"><code><span class="hljs-comment">// Без Generic — дублирование или потеря типов</span>
-<span class="hljs-keyword">function</span> <span class="hljs-title function_">firstItem</span>(<span class="hljs-params"><span class="hljs-attr">arr</span>: <span class="hljs-built_in">number</span>[]</span>): <span class="hljs-built_in">number</span> { <span class="hljs-keyword">return</span> arr; }
-<span class="hljs-keyword">function</span> <span class="hljs-title function_">firstItem</span>(<span class="hljs-params"><span class="hljs-attr">arr</span>: <span class="hljs-built_in">string</span>[]</span>): <span class="hljs-built_in">string</span> { <span class="hljs-keyword">return</span> arr; }
+<span class="hljs-keyword">function</span> <span class="hljs-title function_">firstNumber</span>(<span class="hljs-params"><span class="hljs-attr">arr</span>: <span class="hljs-built_in">number</span>[]</span>): <span class="hljs-built_in">number</span> | <span class="hljs-literal">undefined</span> { <span class="hljs-keyword">return</span> arr[<span class="hljs-number">0</span>]; }
+<span class="hljs-keyword">function</span> <span class="hljs-title function_">firstString</span>(<span class="hljs-params"><span class="hljs-attr">arr</span>: <span class="hljs-built_in">string</span>[]</span>): <span class="hljs-built_in">string</span> | <span class="hljs-literal">undefined</span> { <span class="hljs-keyword">return</span> arr[<span class="hljs-number">0</span>]; }
 
 <span class="hljs-comment">// С Generic — одна функция, типы сохраняются</span>
 <span class="hljs-keyword">function</span> firstItem&lt;T&gt;(<span class="hljs-attr">arr</span>: T[]): T | <span class="hljs-literal">undefined</span> {
-  <span class="hljs-keyword">return</span> arr;
+  <span class="hljs-keyword">return</span> arr[<span class="hljs-number">0</span>];
 }
 
 <span class="hljs-keyword">const</span> num = <span class="hljs-title function_">firstItem</span>([<span class="hljs-number">1</span>, <span class="hljs-number">2</span>, <span class="hljs-number">3</span>]);    <span class="hljs-comment">// тип: number | undefined</span>
@@ -2438,10 +2439,11 @@ OPcache не знает об обновлённых файлах до истеч
 );
 
 <span class="hljs-comment">// PHP 8.5 pipe operator — читается слева направо</span>
+<span class="hljs-comment">// Closure в правой части берём в скобки: pipe передаёт значение единственным аргументом</span>
 <span class="hljs-variable">$result</span> = <span class="hljs-variable">$data</span>
   |&gt; <span class="hljs-title function_ invoke__">array_values</span>(...)
-  |&gt; <span class="hljs-title function_ invoke__">array_map</span>(fn(<span class="hljs-variable">$x</span>) =&gt; <span class="hljs-variable">$x</span> * <span class="hljs-number">2</span>, ...)
-  |&gt; <span class="hljs-title function_ invoke__">array_filter</span>(fn(<span class="hljs-variable">$x</span>) =&gt; <span class="hljs-variable">$x</span> &gt; <span class="hljs-number">10</span>, ...);
+  |&gt; (<span class="hljs-function"><span class="hljs-keyword">fn</span>(<span class="hljs-params"><span class="hljs-keyword">array</span> <span class="hljs-variable">$xs</span></span>) =&gt;</span> <span class="hljs-title function_ invoke__">array_map</span>(fn(<span class="hljs-variable">$x</span>) =&gt; <span class="hljs-variable">$x</span> * <span class="hljs-number">2</span>, <span class="hljs-variable">$xs</span>))
+  |&gt; (<span class="hljs-function"><span class="hljs-keyword">fn</span>(<span class="hljs-params"><span class="hljs-keyword">array</span> <span class="hljs-variable">$xs</span></span>) =&gt;</span> <span class="hljs-title function_ invoke__">array_filter</span>(<span class="hljs-variable">$xs</span>, fn(<span class="hljs-variable">$x</span>) =&gt; <span class="hljs-variable">$x</span> &gt; <span class="hljs-number">10</span>));
 </code></pre>
 <p><strong>Для WebForge build pipeline</strong> это прямое архитектурное улучшение —<br>
 шаги сборки станут читаемее без добавления классов-обёрток.</p>
@@ -2500,7 +2502,7 @@ OPcache не знает об обновлённых файлах до истеч
 
 <span class="hljs-variable">$status</span> = <span class="hljs-title class_">DocumentStatus</span>::<span class="hljs-keyword">from</span>(<span class="hljs-string">&#x27;pending&#x27;</span>);
 <span class="hljs-variable">$status</span> = <span class="hljs-title class_">DocumentStatus</span>::<span class="hljs-title function_ invoke__">tryFrom</span>(<span class="hljs-string">&#x27;unknown&#x27;</span>); <span class="hljs-comment">// null если не найдено</span>
-<span class="hljs-keyword">echo</span> <span class="hljs-variable">$status</span>-&gt;<span class="hljs-title function_ invoke__">label</span>(); <span class="hljs-comment">// &#x27;Ожидает&#x27;</span>
+<span class="hljs-keyword">echo</span> <span class="hljs-variable">$status</span>?-&gt;<span class="hljs-title function_ invoke__">label</span>() ?? <span class="hljs-string">&#x27;Неизвестный статус&#x27;</span>;
 </code></pre>
 <h3 id="m03-fibers-php-8-1" tabindex="-1">Fibers (PHP 8.1+)</h3>
 <p>Кооперативная многозадачность — основа async-библиотек<br>
@@ -3004,13 +3006,19 @@ dist/               ← результат
 <span class="hljs-variable">$html</span> = <span class="hljs-title function_ invoke__">ob_get_clean</span>();
 </code></pre>
 <h3 id="m03-glob-и-большие-директории" tabindex="-1">glob() и большие директории</h3>
-<pre class="hljs"><code><span class="hljs-comment">// glob() загружает ВСЕ совпадения в память сразу</span>
-<span class="hljs-variable">$files</span> = <span class="hljs-title function_ invoke__">glob</span>(<span class="hljs-string">&#x27;content/**/*.json&#x27;</span>); <span class="hljs-comment">// тысячи файлов — всё в RAM</span>
+<pre class="hljs"><code><span class="hljs-comment">// glob() загружает ВСЕ совпадения в память сразу.</span>
+<span class="hljs-comment">// Важно: ** в PHP glob() не поддерживается — только один уровень.</span>
+<span class="hljs-variable">$files</span> = <span class="hljs-title function_ invoke__">glob</span>(<span class="hljs-string">&#x27;content/*.json&#x27;</span>); <span class="hljs-comment">// тысячи файлов — всё в RAM</span>
 
-<span class="hljs-comment">// DirectoryIterator — ленивый, по одному файлу</span>
+<span class="hljs-comment">// Для вложенных каталогов — ленивый обход по одному файлу</span>
 <span class="hljs-variable">$iterator</span> = <span class="hljs-keyword">new</span> <span class="hljs-title class_">\RecursiveIteratorIterator</span>(
-  <span class="hljs-keyword">new</span> <span class="hljs-title class_">\RecursiveDirectoryIterator</span>(<span class="hljs-string">&#x27;content/&#x27;</span>)
+  <span class="hljs-keyword">new</span> <span class="hljs-title class_">\RecursiveDirectoryIterator</span>(<span class="hljs-string">&#x27;content/&#x27;</span>, <span class="hljs-title class_">\FilesystemIterator</span>::<span class="hljs-variable constant_">SKIP_DOTS</span>)
 );
+<span class="hljs-keyword">foreach</span> (<span class="hljs-variable">$iterator</span> <span class="hljs-keyword">as</span> <span class="hljs-variable">$file</span>) {
+  <span class="hljs-keyword">if</span> (<span class="hljs-variable">$file</span>-&gt;<span class="hljs-title function_ invoke__">isFile</span>() &amp;&amp; <span class="hljs-variable">$file</span>-&gt;<span class="hljs-title function_ invoke__">getExtension</span>() === <span class="hljs-string">&#x27;json&#x27;</span>) {
+    <span class="hljs-comment">// обрабатываем по одному файлу, не держа всё в памяти</span>
+  }
+}
 </code></pre>
 <h3 id="m03-json-и-кодировка-критично-для-кириллицы" tabindex="-1">JSON и кодировка — критично для кириллицы</h3>
 <pre class="hljs"><code><span class="hljs-comment">// По умолчанию PHP экранирует Unicode</span>
@@ -4722,14 +4730,14 @@ go get -tool golang.org/x/tools/cmd/stringer@latest
 
   <span class="hljs-comment">// Подаём задачи</span>
   <span class="hljs-keyword">go</span> <span class="hljs-function"><span class="hljs-keyword">func</span><span class="hljs-params">()</span></span> {
+    <span class="hljs-keyword">defer</span> <span class="hljs-built_in">close</span>(jobCh)
     <span class="hljs-keyword">for</span> job := <span class="hljs-keyword">range</span> jobs {
       <span class="hljs-keyword">select</span> {
       <span class="hljs-keyword">case</span> jobCh &lt;- job:
       <span class="hljs-keyword">case</span> &lt;-ctx.Done():
-        <span class="hljs-keyword">break</span>
+        <span class="hljs-keyword">return</span> <span class="hljs-comment">// выходим из горутины, defer закроет jobCh</span>
       }
     }
-    <span class="hljs-built_in">close</span>(jobCh)
   }()
 
   <span class="hljs-keyword">for</span> r := <span class="hljs-keyword">range</span> resultCh {
@@ -5303,18 +5311,18 @@ crawler := NewCrawler(
   http.ListenAndServe(<span class="hljs-string">&quot;:6060&quot;</span>, <span class="hljs-literal">nil</span>)
 }()
 </code></pre>
-<pre class="hljs"><code><span class="hljs-comment"># CPU профиль — 30 секунд</span>
+<pre class="hljs"><code># CPU профиль — 30 секунд
 go tool pprof http://localhost:6060/debug/pprof/profile?seconds=30
 
-<span class="hljs-comment"># Heap профиль</span>
+# Heap профиль
 go tool pprof http://localhost:6060/debug/pprof/heap
 
-<span class="hljs-comment"># Goroutine профиль — найти утечки</span>
+# Goroutine профиль — найти утечки
 go tool pprof http://localhost:6060/debug/pprof/goroutine
 
-<span class="hljs-comment"># В интерактивном режиме</span>
-(pprof) top 10    <span class="hljs-comment"># топ-10 по CPU</span>
-(pprof) web       <span class="hljs-comment"># граф вызовов в браузере</span>
+# В интерактивном режиме
+(pprof) top 10    # топ-10 по CPU
+(pprof) web       # граф вызовов в браузере
 </code></pre>
 <h3 id="m05-аллокации-главный-источник-gc-давления" tabindex="-1">Аллокации — главный источник GC давления</h3>
 <pre class="hljs"><code><span class="hljs-comment">// Измерение аллокаций в бенчмарке</span>
@@ -6130,7 +6138,7 @@ response = client.chat.completions.create(
 <ul>
 <li>Потребляют context window наравне с обычными токенами</li>
 <li>Увеличивают TTFT (prefill + decode фаза thinking)</li>
-<li>Не входят в финальный вывод (не тарифицируются у большинства API)</li>
+<li>Не входят в финальный текст ответа, но тарифицируются как output-токены у OpenAI, Anthropic, Google</li>
 <li>При constrained decoding — <strong>применяются только к финальному выводу</strong>,<br>
 не к thinking-блоку</li>
 </ul>
@@ -6389,14 +6397,14 @@ params = {
             <span class="hljs-keyword">if</span> delta:
                 <span class="hljs-keyword">yield</span> delta
 
-<span class="hljs-comment"># ❌ Streaming для structured output — не нужен</span>
-<span class="hljs-comment"># Constrained decoding требует полного токена для валидации схемы</span>
-<span class="hljs-comment"># Streaming JSON парсить на лету нестабильно</span>
+<span class="hljs-comment"># Streaming для structured output возможен: constrained decoding проверяет грамматику пошагово.</span>
+<span class="hljs-comment"># Но частичные JSON-дельты — не готовый результат: парсить их как объект нельзя,</span>
+<span class="hljs-comment"># финальный JSON валидируем после завершения потока.</span>
 response = client.chat.completions.create(
     model=MODEL,
     messages=messages,
     response_format={<span class="hljs-string">&quot;type&quot;</span>: <span class="hljs-string">&quot;json_schema&quot;</span>, ...},
-    stream=<span class="hljs-literal">False</span>  <span class="hljs-comment"># ← явно выключить для structured output</span>
+    stream=<span class="hljs-literal">True</span>  <span class="hljs-comment"># дельты показываем пользователю, финальный JSON — после [DONE]</span>
 )
 </code></pre>
 <h3 id="m06-retry-и-error-handling-в-production" tabindex="-1">Retry и error handling в production</h3>
@@ -6821,13 +6829,17 @@ Fallback: парсинг <code>&lt;think&gt;</code> тегов из response.cho
 Draft 2020-12 с <code>$defs</code>. LLM API ожидает Draft 7 с <code>definitions</code>.
 Между этими форматами нужна явная трансляция — без неё <code>strict: true</code> может вернуть ошибку.</p>
 <h3 id="m07-граничные-случаи-где-ломается" tabindex="-1">Граничные случаи — где ломается</h3>
-<pre class="hljs"><code><span class="hljs-comment"># Рекурсивные схемы — не поддерживаются в constrained decoding</span>
+<pre class="hljs"><code><span class="hljs-comment"># Рекурсивные схемы: поддержка зависит от провайдера</span>
 <span class="hljs-keyword">class</span> <span class="hljs-title class_">TreeNode</span>(<span class="hljs-title class_ inherited__">BaseModel</span>):
     value: <span class="hljs-built_in">str</span>
     children: <span class="hljs-built_in">list</span>[<span class="hljs-string">&quot;TreeNode&quot;</span>] = []  <span class="hljs-comment"># рекурсия через $ref</span>
-<span class="hljs-comment"># При компиляции в GBNF → бесконечный автомат → ошибка или зависание</span>
 
-<span class="hljs-comment"># ✅ Решение: сплющить структуру, ограничить глубину</span>
+<span class="hljs-comment"># GBNF в llama.cpp — контекстно-свободная грамматика, рекурсия выразима;</span>
+<span class="hljs-comment"># OpenAI Structured Outputs тоже принимает рекурсивные $ref. Но глубина</span>
+<span class="hljs-comment"># ограничена стеком/лимитами провайдера, а часть API отклоняет рекурсию</span>
+<span class="hljs-comment"># при валидации схемы — проверяй свой backend.</span>
+
+<span class="hljs-comment"># ✅ Решение, когда backend рекурсию не принимает: сплющить структуру</span>
 <span class="hljs-keyword">class</span> <span class="hljs-title class_">TreeNodeFlat</span>(<span class="hljs-title class_ inherited__">BaseModel</span>):
     <span class="hljs-built_in">id</span>: <span class="hljs-built_in">str</span>
     value: <span class="hljs-built_in">str</span>
@@ -6836,8 +6848,7 @@ Draft 2020-12 с <code>$defs</code>. LLM API ожидает Draft 7 с <code>def
 <span class="hljs-keyword">class</span> <span class="hljs-title class_">FlatTree</span>(<span class="hljs-title class_ inherited__">BaseModel</span>):
     nodes: <span class="hljs-built_in">list</span>[TreeNodeFlat]
 </code></pre>
-<p><strong>Почему это важно архитектору:</strong> рекурсивные схемы — частый паттерн в Python коде,
-но они некомпилируемы в grammar. Constrained decoding требует конечного автомата.</p>
+<p><strong>Почему это важно архитектору:</strong> рекурсивные схемы — частый паттерн в Python коде. Constrained decoding не обязан быть конечным автоматом (GBNF — контекстно-свободная грамматика), но глубина ограничена, и не каждый провайдер её принимает; если ваш отклоняет — сплющивай структуру.</p>
 <hr>
 <h2 id="m07-2-иерархия-надёжности-structured-output" tabindex="-1">2. Иерархия надёжности Structured Output</h2>
 <h3 id="m07-четыре-уровня-принципиально-разные-гарантии" tabindex="-1">Четыре уровня — принципиально разные гарантии</h3>
@@ -8238,7 +8249,8 @@ COURT_TYPE_MAP = {
 <span class="hljs-comment"># LM Studio: Settings → Runtime → Flash Attention</span>
 
 <span class="hljs-comment"># ✅ Flash Attention даёт:</span>
-<span class="hljs-comment"># - Снижение VRAM на KV-cache ~20-30% (зависит от n_ctx)</span>
+<span class="hljs-comment"># - Меньше трафика HBM: не материализует N×N матрицу attention (размер KV-cache не меняет —</span>
+<span class="hljs-comment">#   его уменьшают GQA/MLA и квантизация кэша)</span>
 <span class="hljs-comment"># - Ускорение prefill на длинных контекстах</span>
 
 <span class="hljs-comment"># ❌ Flash Attention ограничения:</span>
@@ -16084,7 +16096,7 @@ PDF.js + canvas:
 }
 </code></pre>
 <h3 id="m16-граничные-случаи-где-ломается" tabindex="-1">Граничные случаи — где ломается</h3>
-<p><strong>WASM linear memory exhausted.</strong> При обработке очень большого PDF (&gt;100MB) или нескольких параллельных документов — WASM heap может исчерпаться. Симптом: <code>RuntimeError: memory access out of bounds</code>. Решение: уменьшить параллелизм, увеличить <code>--max-old-space-size</code>.</p>
+<p><strong>WASM linear memory exhausted.</strong> При обработке очень большого PDF (&gt;100MB) или нескольких параллельных документов — WASM heap может исчерпаться. Симптом: <code>RuntimeError: memory access out of bounds</code>. Решение: уменьшить параллелизм и число страниц в работе, вызывать <code>destroy()</code> после документа; <code>--max-old-space-size</code> здесь не поможет — это лимит JS heap V8, а не линейной памяти WASM.</p>
 <p><strong>Sharp + RGBA channels mismatch.</strong> PDFium отдаёт 4 канала (RGBA). Sharp ожидает явно <code>channels: 4</code>. Если передать raw bitmap без указания каналов — Sharp неправильно интерпретирует данные.</p>
 <pre class="hljs"><code><span class="hljs-comment">// ❌ Sharp не знает размерность</span>
 <span class="hljs-title function_">sharp</span>(opts.<span class="hljs-property">data</span>).<span class="hljs-title function_">png</span>()
@@ -16607,22 +16619,23 @@ worker.<span class="hljs-title function_">postMessage</span>({ <span class="hljs
     .<span class="hljs-title function_">replace</span>(<span class="hljs-regexp">/&quot;[^&quot;]*&quot;/g</span>, <span class="hljs-string">&#x27;&#x27;</span>)   <span class="hljs-comment">// убрать строки в кавычках</span>
     .<span class="hljs-title function_">replace</span>(<span class="hljs-regexp">/\[[^\]]*]/g</span>, <span class="hljs-string">&#x27;&#x27;</span>) <span class="hljs-comment">// убрать условные части [...]</span>
     .<span class="hljs-title function_">toLowerCase</span>();
-  <span class="hljs-keyword">return</span> <span class="hljs-regexp">/[ymd]/</span>.<span class="hljs-title function_">test</span>(cleaned) &amp;&amp; !<span class="hljs-comment">//.test(cleaned);</span>
+  <span class="hljs-keyword">return</span> <span class="hljs-regexp">/[ymd]/</span>.<span class="hljs-title function_">test</span>(cleaned) &amp;&amp; !<span class="hljs-regexp">/[0#]/</span>.<span class="hljs-title function_">test</span>(cleaned);
 }
 
 <span class="hljs-comment">// Конвертер Excel serial number → Date</span>
 <span class="hljs-keyword">function</span> <span class="hljs-title function_">excelDateToJs</span>(<span class="hljs-params"><span class="hljs-attr">serial</span>: <span class="hljs-built_in">number</span>, is1904System = <span class="hljs-literal">false</span></span>): <span class="hljs-title class_">Date</span> {
-  <span class="hljs-keyword">const</span> offset = is1904System ? <span class="hljs-number">24107</span> : <span class="hljs-number">25569</span>; <span class="hljs-comment">// разница эпох</span>
-  <span class="hljs-comment">// Excel ошибочно считает 1900 високосным — поправка</span>
-  <span class="hljs-keyword">const</span> corrected = serial &gt; <span class="hljs-number">59</span> ? serial - <span class="hljs-number">1</span> : serial;
-  <span class="hljs-keyword">return</span> <span class="hljs-keyword">new</span> <span class="hljs-title class_">Date</span>((corrected - offset) * <span class="hljs-number">86400</span> * <span class="hljs-number">1000</span>);
+  <span class="hljs-keyword">const</span> offset = is1904System ? <span class="hljs-number">24107</span> : <span class="hljs-number">25569</span>; <span class="hljs-comment">// 1970-01-01 в системах 1900 / 1904</span>
+  <span class="hljs-comment">// Excel считает 1900 високосным: у серийных номеров до 60-го дня сдвиг на сутки</span>
+  <span class="hljs-keyword">const</span> days = !is1904System &amp;&amp; serial &lt; <span class="hljs-number">60</span> ? serial - offset - <span class="hljs-number">1</span> : serial - offset;
+  <span class="hljs-keyword">return</span> <span class="hljs-keyword">new</span> <span class="hljs-title class_">Date</span>(days * <span class="hljs-number">86400</span> * <span class="hljs-number">1000</span>);
 }
 
 <span class="hljs-comment">// JS Date → Excel serial</span>
 <span class="hljs-keyword">function</span> <span class="hljs-title function_">jsDateToExcel</span>(<span class="hljs-params"><span class="hljs-attr">date</span>: <span class="hljs-title class_">Date</span>, is1904System = <span class="hljs-literal">false</span></span>): <span class="hljs-built_in">number</span> {
   <span class="hljs-keyword">const</span> offset = is1904System ? <span class="hljs-number">24107</span> : <span class="hljs-number">25569</span>;
   <span class="hljs-keyword">const</span> serial = date.<span class="hljs-title function_">getTime</span>() / (<span class="hljs-number">86400</span> * <span class="hljs-number">1000</span>) + offset;
-  <span class="hljs-keyword">return</span> serial &gt; <span class="hljs-number">59</span> ? serial + <span class="hljs-number">1</span> : serial;
+  <span class="hljs-comment">// до 1 марта 1900 (serial &lt; 61) поправка на фиктивный 29 февраля не нужна</span>
+  <span class="hljs-keyword">return</span> !is1904System &amp;&amp; serial &lt; <span class="hljs-number">61</span> ? serial - <span class="hljs-number">1</span> : serial;
 }
 </code></pre>
 <p><strong>Практический вывод для архитектора:</strong> При парсинге XLSX без библиотеки — каждая числовая ячейка требует lookup в styles.xml чтобы определить является ли она датой. Библиотеки делают это автоматически, но часто неверно для кастомных форматов.</p>
@@ -17159,9 +17172,7 @@ worker.<span class="hljs-title function_">postMessage</span>({ <span class="hljs
         <span class="hljs-keyword">const</span> addr = <span class="hljs-string">`<span class="hljs-subst">${colIndexToLetter(colIdx + <span class="hljs-number">1</span>)}</span><span class="hljs-subst">${rowIdx + <span class="hljs-number">1</span>}</span>`</span>;
         <span class="hljs-keyword">const</span> isNum = <span class="hljs-keyword">typeof</span> cell === <span class="hljs-string">&#x27;number&#x27;</span> || /^-?\d+(\.\d+)?$/.test(cell);
         <span class="hljs-keyword">if</span> (isNum) {
-          <span class="hljs-string">``</span><span class="hljs-string">`
-          return `</span>&lt;c r=<span class="hljs-string">&quot;${addr}&quot;</span>&gt;&lt;v&gt;${cell}&lt;/v&gt;&lt;/c&gt;<span class="hljs-string">`;
-          `</span><span class="hljs-string">``</span>
+          <span class="hljs-keyword">return</span> <span class="hljs-string">`&lt;c r=&quot;<span class="hljs-subst">${addr}</span>&quot;&gt;&lt;v&gt;<span class="hljs-subst">${cell}</span>&lt;/v&gt;&lt;/c&gt;`</span>;
         }
         // ✅ <span class="hljs-built_in">escape</span> XML спецсимволов
         <span class="hljs-keyword">const</span> escaped = <span class="hljs-built_in">String</span>(cell)
@@ -17750,10 +17761,11 @@ AI document pipeline + parallel processing → BullMQ
 
   <span class="hljs-keyword">if</span> (operations.<span class="hljs-title function_">includes</span>(<span class="hljs-string">&#x27;ocr&#x27;</span>)) {
     <span class="hljs-keyword">await</span> job.<span class="hljs-title function_">updateProgress</span>(<span class="hljs-number">80</span>);
-    <span class="hljs-comment">// Если OCR сервис недоступен — UnrecoverableError не ретраит</span>
+    <span class="hljs-comment">// Временная недоступность OCR — обычная ошибка: BullMQ повторит задачу по backoff.</span>
+    <span class="hljs-comment">// UnrecoverableError здесь был бы неверен — он навсегда похоронит задачу.</span>
     <span class="hljs-keyword">const</span> ocrAvailable = <span class="hljs-keyword">await</span> <span class="hljs-title function_">checkOcrService</span>();
     <span class="hljs-keyword">if</span> (!ocrAvailable) {
-      <span class="hljs-keyword">throw</span> <span class="hljs-keyword">new</span> <span class="hljs-title class_">UnrecoverableError</span>(<span class="hljs-string">&#x27;OCR сервис недоступен — задача отменена&#x27;</span>);
+      <span class="hljs-keyword">throw</span> <span class="hljs-keyword">new</span> <span class="hljs-title class_">Error</span>(<span class="hljs-string">&#x27;OCR сервис недоступен — повторим позже&#x27;</span>);
     }
     text = <span class="hljs-keyword">await</span> <span class="hljs-title function_">runOcr</span>(pdfPath);
   }
@@ -19302,7 +19314,7 @@ process.<span class="hljs-title function_">on</span>(<span class="hljs-string">&
     <span class="hljs-attr">timeout</span>: <span class="hljs-variable constant_">TIMEOUT_PROFILES</span>.<span class="hljs-property">standard</span>,   <span class="hljs-comment">// connect/send/response</span>
     <span class="hljs-attr">signal</span>: opts.<span class="hljs-property">signal</span>,                  <span class="hljs-comment">// отмена распространяется от вызывающего</span>
     <span class="hljs-attr">retry</span>: { <span class="hljs-attr">limit</span>: <span class="hljs-number">0</span> },                   <span class="hljs-comment">// retry решает слой выше (модуль 52)</span>
-  });
+  }).<span class="hljs-title function_">json</span>();
 }
 </code></pre>
 <p>Три следствия, которые следуют из самого определения:</p>
@@ -19387,9 +19399,11 @@ process.<span class="hljs-title function_">on</span>(<span class="hljs-string">&
 app.<span class="hljs-title function_">post</span>(<span class="hljs-string">&#x27;/api/ai/process&#x27;</span>, <span class="hljs-title function_">async</span> (req, res) =&gt; {
   <span class="hljs-keyword">const</span> controller = <span class="hljs-keyword">new</span> <span class="hljs-title class_">AbortController</span>();
 
-  <span class="hljs-comment">// Отменить запрос при закрытии HTTP соединения клиентом</span>
-  req.<span class="hljs-title function_">on</span>(<span class="hljs-string">&#x27;close&#x27;</span>, <span class="hljs-function">() =&gt;</span> {
-    <span class="hljs-keyword">if</span> (!res.<span class="hljs-property">headersSent</span>) {
+  <span class="hljs-comment">// Отменить запрос, если клиент закрыл соединение досрочно.</span>
+  <span class="hljs-comment">// req уходит в &#x27;close&#x27; и после штатного чтения тела, поэтому слушаем ответ</span>
+  <span class="hljs-comment">// и проверяем, что ответ ещё не дописан.</span>
+  res.<span class="hljs-title function_">on</span>(<span class="hljs-string">&#x27;close&#x27;</span>, <span class="hljs-function">() =&gt;</span> {
+    <span class="hljs-keyword">if</span> (!res.<span class="hljs-property">writableEnded</span>) {
       controller.<span class="hljs-title function_">abort</span>(<span class="hljs-keyword">new</span> <span class="hljs-title class_">Error</span>(<span class="hljs-string">&#x27;Client disconnected&#x27;</span>));
     }
   });
@@ -19504,10 +19518,10 @@ app.<span class="hljs-title function_">post</span>(<span class="hljs-string">&#x
     },
     {
       <span class="hljs-attr">retries</span>: maxAttempts - <span class="hljs-number">1</span>,
-      <span class="hljs-attr">onFailedAttempt</span>: <span class="hljs-function">(<span class="hljs-params">error</span>) =&gt;</span> {
+      <span class="hljs-attr">onFailedAttempt</span>: <span class="hljs-function">(<span class="hljs-params">{ error, attemptNumber, retriesLeft }</span>) =&gt;</span> {
         <span class="hljs-variable language_">console</span>.<span class="hljs-title function_">warn</span>(
-          <span class="hljs-string">`[AI] Attempt <span class="hljs-subst">${error.attemptNumber}</span> failed: <span class="hljs-subst">${error.message}</span>. `</span> +
-          <span class="hljs-string">`<span class="hljs-subst">${error.retriesLeft}</span> retries left.`</span>
+          <span class="hljs-string">`[AI] Attempt <span class="hljs-subst">${attemptNumber}</span> failed: <span class="hljs-subst">${error.message}</span>. `</span> +
+          <span class="hljs-string">`<span class="hljs-subst">${retriesLeft}</span> retries left.`</span>
         );
       },
       <span class="hljs-comment">// Exponential backoff: 1s → 2s → 4s → 8s (max 30s)</span>
@@ -19742,7 +19756,7 @@ aiCircuitBreaker.<span class="hljs-title function_">on</span>(<span class="hljs-
 <span class="hljs-keyword">function</span> <span class="hljs-title function_">parseDurationMs</span>(<span class="hljs-params"><span class="hljs-attr">value</span>: <span class="hljs-built_in">string</span> | <span class="hljs-literal">null</span></span>): <span class="hljs-built_in">number</span> | <span class="hljs-literal">undefined</span> {
   <span class="hljs-keyword">if</span> (!value) <span class="hljs-keyword">return</span> <span class="hljs-literal">undefined</span>;
   <span class="hljs-keyword">let</span> ms = <span class="hljs-number">0</span>;
-  <span class="hljs-keyword">const</span> minutes = value.<span class="hljs-title function_">match</span>(<span class="hljs-regexp">/(\d+)m/</span>);
+  <span class="hljs-keyword">const</span> minutes = value.<span class="hljs-title function_">match</span>(<span class="hljs-regexp">/(\d+)m(?!s)/</span>); <span class="hljs-comment">// «m», но не «ms»</span>
   <span class="hljs-keyword">const</span> seconds = value.<span class="hljs-title function_">match</span>(<span class="hljs-regexp">/(\d+\.?\d*)s/</span>);
   <span class="hljs-keyword">const</span> milliseconds = value.<span class="hljs-title function_">match</span>(<span class="hljs-regexp">/(\d+)ms/</span>);
   <span class="hljs-keyword">if</span> (minutes) ms += <span class="hljs-built_in">parseInt</span>(minutes) * <span class="hljs-number">60_000</span>;
@@ -20461,7 +20475,8 @@ Retry-After = стабильнее чем агрессивный retry.</p>
     <span class="hljs-keyword">await</span> <span class="hljs-variable language_">this</span>.<span class="hljs-property">redis</span>.<span class="hljs-title function_">del</span>(<span class="hljs-variable language_">this</span>.<span class="hljs-title function_">key</span>(key));
   }
 
-  <span class="hljs-comment">// Атомарный get-or-set (без stampede — через SET NX)</span>
+  <span class="hljs-comment">// Best-effort get-or-set: НЕ атомарный — на промахе параллельные запросы</span>
+  <span class="hljs-comment">// все вызовут factory(). Защита от stampede — single-flight/SET NX lock ниже.</span>
   <span class="hljs-keyword">async</span> getOrSet&lt;T&gt;(
     <span class="hljs-attr">key</span>: <span class="hljs-built_in">string</span>,
     <span class="hljs-attr">factory</span>: <span class="hljs-function">() =&gt;</span> <span class="hljs-title class_">Promise</span>&lt;T&gt;,
@@ -20787,6 +20802,7 @@ process.<span class="hljs-title function_">on</span>(<span class="hljs-string">&
 </code></pre>
 <h3 id="m20-решение-2-redis-lock-distributed" tabindex="-1">Решение 2: Redis lock (distributed)</h3>
 <pre class="hljs"><code><span class="hljs-keyword">import</span> { <span class="hljs-title class_">Redis</span> } <span class="hljs-keyword">from</span> <span class="hljs-string">&#x27;ioredis&#x27;</span>;
+<span class="hljs-keyword">import</span> { randomUUID } <span class="hljs-keyword">from</span> <span class="hljs-string">&#x27;node:crypto&#x27;</span>;
 
 <span class="hljs-keyword">const</span> <span class="hljs-variable constant_">LOCK_TTL</span> = <span class="hljs-number">10</span>; <span class="hljs-comment">// секунды</span>
 
@@ -20801,9 +20817,10 @@ process.<span class="hljs-title function_">on</span>(<span class="hljs-string">&
   <span class="hljs-keyword">if</span> (cached !== <span class="hljs-literal">null</span>) <span class="hljs-keyword">return</span> <span class="hljs-title class_">JSON</span>.<span class="hljs-title function_">parse</span>(cached) <span class="hljs-keyword">as</span> T;
 
   <span class="hljs-keyword">const</span> lockKey = <span class="hljs-string">`lock:<span class="hljs-subst">${key}</span>`</span>;
+  <span class="hljs-keyword">const</span> lockToken = <span class="hljs-title function_">randomUUID</span>();
 
   <span class="hljs-comment">// 2. Попробовать взять lock (SET NX = только если не существует)</span>
-  <span class="hljs-keyword">const</span> lockAcquired = <span class="hljs-keyword">await</span> redis.<span class="hljs-title function_">set</span>(lockKey, <span class="hljs-string">&#x27;1&#x27;</span>, <span class="hljs-string">&#x27;EX&#x27;</span>, <span class="hljs-variable constant_">LOCK_TTL</span>, <span class="hljs-string">&#x27;NX&#x27;</span>);
+  <span class="hljs-keyword">const</span> lockAcquired = <span class="hljs-keyword">await</span> redis.<span class="hljs-title function_">set</span>(lockKey, lockToken, <span class="hljs-string">&#x27;EX&#x27;</span>, <span class="hljs-variable constant_">LOCK_TTL</span>, <span class="hljs-string">&#x27;NX&#x27;</span>);
 
   <span class="hljs-keyword">if</span> (lockAcquired === <span class="hljs-string">&#x27;OK&#x27;</span>) {
     <span class="hljs-comment">// Мы держим lock — вычислить и закэшировать</span>
@@ -20812,7 +20829,12 @@ process.<span class="hljs-title function_">on</span>(<span class="hljs-string">&
       <span class="hljs-keyword">await</span> redis.<span class="hljs-title function_">setex</span>(key, ttlSeconds, <span class="hljs-title class_">JSON</span>.<span class="hljs-title function_">stringify</span>(value));
       <span class="hljs-keyword">return</span> value;
     } <span class="hljs-keyword">finally</span> {
-      <span class="hljs-keyword">await</span> redis.<span class="hljs-title function_">del</span>(lockKey); <span class="hljs-comment">// освободить lock</span>
+      <span class="hljs-comment">// Освобождаем только свой lock: сравнить token и удалить атомарно,</span>
+      <span class="hljs-comment">// иначе после истечения TTL можно снести чужой lock</span>
+      <span class="hljs-keyword">await</span> redis.<span class="hljs-built_in">eval</span>(
+        <span class="hljs-string">&quot;if redis.call(&#x27;get&#x27;, KEYS[1]) == ARGV[1] then return redis.call(&#x27;del&#x27;, KEYS[1]) else return 0 end&quot;</span>,
+        <span class="hljs-number">1</span>, lockKey, lockToken
+      );
     }
   } <span class="hljs-keyword">else</span> {
     <span class="hljs-comment">// Другой процесс держит lock — подождать и прочитать из кэша</span>
@@ -20837,11 +20859,13 @@ process.<span class="hljs-title function_">on</span>(<span class="hljs-string">&
 
 <span class="hljs-keyword">function</span> <span class="hljs-title function_">shouldEarlyRefresh</span>(<span class="hljs-params">
   <span class="hljs-attr">remainingTtlMs</span>: <span class="hljs-built_in">number</span>,
-  <span class="hljs-attr">beta</span>: <span class="hljs-built_in">number</span> = <span class="hljs-number">1.0</span> <span class="hljs-comment">// выше = агрессивнее обновление</span>
+  <span class="hljs-attr">ttlMs</span>: <span class="hljs-built_in">number</span>,
+  <span class="hljs-attr">beta</span>: <span class="hljs-built_in">number</span> = <span class="hljs-number">0.3</span> <span class="hljs-comment">// выше = агрессивнее обновление</span>
 </span>): <span class="hljs-built_in">boolean</span> {
-  <span class="hljs-comment">// Вероятность растёт экспоненциально по мере приближения TTL</span>
-  <span class="hljs-comment">// При 20% оставшегося TTL вероятность ~50%</span>
-  <span class="hljs-keyword">const</span> probability = <span class="hljs-title class_">Math</span>.<span class="hljs-title function_">exp</span>(-remainingTtlMs / (beta * <span class="hljs-number">10_000</span>));
+  <span class="hljs-comment">// Вероятность считается от ДОЛИ оставшегося TTL, а не от абсолютных миллисекунд:</span>
+  <span class="hljs-comment">// при 20% остатка и beta=0.3 ≈ 51%, у края TTL стремится к 1</span>
+  <span class="hljs-keyword">const</span> fraction = <span class="hljs-title class_">Math</span>.<span class="hljs-title function_">max</span>(<span class="hljs-number">0</span>, remainingTtlMs) / ttlMs;
+  <span class="hljs-keyword">const</span> probability = <span class="hljs-title class_">Math</span>.<span class="hljs-title function_">exp</span>(-fraction / beta);
   <span class="hljs-keyword">return</span> <span class="hljs-title class_">Math</span>.<span class="hljs-title function_">random</span>() &lt; probability;
 }
 
@@ -20856,7 +20880,7 @@ process.<span class="hljs-title function_">on</span>(<span class="hljs-string">&
 
   <span class="hljs-keyword">if</span> (raw !== <span class="hljs-literal">null</span>) {
     <span class="hljs-comment">// Возможно обновить досрочно (не блокируя текущий запрос)</span>
-    <span class="hljs-keyword">if</span> (<span class="hljs-title function_">shouldEarlyRefresh</span>(ttlRemaining)) {
+    <span class="hljs-keyword">if</span> (<span class="hljs-title function_">shouldEarlyRefresh</span>(ttlRemaining, ttlSeconds * <span class="hljs-number">1000</span>)) {
       <span class="hljs-title function_">factory</span>()
         .<span class="hljs-title function_">then</span>(<span class="hljs-function"><span class="hljs-params">v</span> =&gt;</span> redis.<span class="hljs-title function_">setex</span>(key, ttlSeconds, <span class="hljs-title class_">JSON</span>.<span class="hljs-title function_">stringify</span>(v)))
         .<span class="hljs-title function_">catch</span>(<span class="hljs-variable language_">console</span>.<span class="hljs-property">error</span>); <span class="hljs-comment">// fire and forget</span>
@@ -22239,10 +22263,13 @@ worker1.<span class="hljs-title function_">postMessage</span>({ sharedBuffer, <s
 worker2.<span class="hljs-title function_">postMessage</span>({ sharedBuffer, <span class="hljs-attr">range</span>: [<span class="hljs-number">500</span>, <span class="hljs-number">999</span>] })
 
 <span class="hljs-comment">// worker.ts — оба воркера пишут в одну память</span>
-<span class="hljs-keyword">const</span> { sharedBuffer, range } = workerData
-<span class="hljs-keyword">const</span> shared = <span class="hljs-keyword">new</span> <span class="hljs-title class_">Int32Array</span>(sharedBuffer)
-<span class="hljs-keyword">const</span> [start, end] = range
-<span class="hljs-keyword">for</span> (<span class="hljs-keyword">let</span> i = start; i &lt;= end; i++) shared[i] *= <span class="hljs-number">2</span>
+<span class="hljs-comment">// Сообщение пришло через postMessage, значит читаем его из parentPort, а не из workerData</span>
+<span class="hljs-keyword">import</span> { parentPort } <span class="hljs-keyword">from</span> <span class="hljs-string">&#x27;node:worker_threads&#x27;</span>
+parentPort!.<span class="hljs-title function_">on</span>(<span class="hljs-string">&#x27;message&#x27;</span>, <span class="hljs-function">(<span class="hljs-params">{ sharedBuffer, range }</span>) =&gt;</span> {
+  <span class="hljs-keyword">const</span> shared = <span class="hljs-keyword">new</span> <span class="hljs-title class_">Int32Array</span>(sharedBuffer)
+  <span class="hljs-keyword">const</span> [start, end] = range
+  <span class="hljs-keyword">for</span> (<span class="hljs-keyword">let</span> i = start; i &lt;= end; i++) shared[i] *= <span class="hljs-number">2</span>
+})
 </code></pre>
 <h3 id="m22-atomics-thread-safe-операции" tabindex="-1">Atomics — thread-safe операции</h3>
 <p>Конкурентная запись без Atomics создаёт race condition: два потока читают значение, оба инкрементируют, один перезаписывает другого.</p>
@@ -22732,10 +22759,10 @@ app.<span class="hljs-title function_">set</span>(<span class="hljs-string">&#x2
       <span class="hljs-keyword">try</span> {
         <span class="hljs-keyword">await</span> rateLimiterMemory.<span class="hljs-title function_">consume</span>(key)
         <span class="hljs-title function_">next</span>()
-      } <span class="hljs-keyword">catch</span> {
-        res.<span class="hljs-title function_">status</span>(<span class="hljs-number">429</span>).<span class="hljs-title function_">set</span>(<span class="hljs-title function_">rateLimitHeaders</span>(rejRes)).<span class="hljs-title function_">json</span>({
+      } <span class="hljs-keyword">catch</span> (memRej) {
+        res.<span class="hljs-title function_">status</span>(<span class="hljs-number">429</span>).<span class="hljs-title function_">set</span>(<span class="hljs-title function_">rateLimitHeaders</span>(memRej)).<span class="hljs-title function_">json</span>({
           <span class="hljs-attr">error</span>: <span class="hljs-string">&#x27;Too Many Requests&#x27;</span>,
-          <span class="hljs-attr">retryAfter</span>: <span class="hljs-title class_">Math</span>.<span class="hljs-title function_">ceil</span>(rejRes.<span class="hljs-property">msBeforeNext</span> / <span class="hljs-number">1000</span>),
+          <span class="hljs-attr">retryAfter</span>: <span class="hljs-title class_">Math</span>.<span class="hljs-title function_">ceil</span>(memRej.<span class="hljs-property">msBeforeNext</span> / <span class="hljs-number">1000</span>),
         })
       }
     } <span class="hljs-keyword">else</span> {
@@ -22946,8 +22973,8 @@ Fail Closed (заблокировать запрос):
 <li><strong>Резерв квоты</strong>: 30% суточной Groq RPD зарезервированы под критичные задачи (отдельный лимитер), 70% — общий пул для остальных. Критичная задача не падает в конце дня, когда пул исчерпан.</li>
 </ol>
 <pre class="hljs"><code><span class="hljs-comment">// Два лимитера на один ключ — приоритетный пул и общий</span>
-<span class="hljs-keyword">const</span> critical = <span class="hljs-keyword">new</span> <span class="hljs-title class_">RateLimiterRedis</span>({ <span class="hljs-attr">points</span>: <span class="hljs-number">300</span>, <span class="hljs-attr">duration</span>: <span class="hljs-number">86400</span> });  <span class="hljs-comment">// 30% от 1000 RPD</span>
-<span class="hljs-keyword">const</span> general  = <span class="hljs-keyword">new</span> <span class="hljs-title class_">RateLimiterRedis</span>({ <span class="hljs-attr">points</span>: <span class="hljs-number">700</span>, <span class="hljs-attr">duration</span>: <span class="hljs-number">86400</span> });  <span class="hljs-comment">// 70%</span>
+<span class="hljs-keyword">const</span> critical = <span class="hljs-keyword">new</span> <span class="hljs-title class_">RateLimiterRedis</span>({ <span class="hljs-attr">storeClient</span>: redis, <span class="hljs-attr">keyPrefix</span>: <span class="hljs-string">&#x27;rl:critical&#x27;</span>, <span class="hljs-attr">points</span>: <span class="hljs-number">300</span>, <span class="hljs-attr">duration</span>: <span class="hljs-number">86400</span> });  <span class="hljs-comment">// 30% от 1000 RPD</span>
+<span class="hljs-keyword">const</span> general  = <span class="hljs-keyword">new</span> <span class="hljs-title class_">RateLimiterRedis</span>({ <span class="hljs-attr">storeClient</span>: redis, <span class="hljs-attr">keyPrefix</span>: <span class="hljs-string">&#x27;rl:general&#x27;</span>,  <span class="hljs-attr">points</span>: <span class="hljs-number">700</span>, <span class="hljs-attr">duration</span>: <span class="hljs-number">86400</span> });  <span class="hljs-comment">// 70%</span>
 </code></pre>
 <ol start="2">
 <li>
@@ -23189,7 +23216,7 @@ Distroless:       gcr.io/distroless/nodejs24 + dist             ≈  80MB
 <span class="hljs-keyword">RUN</span><span class="language-bash"> npm run <span class="hljs-built_in">test</span>:ci    <span class="hljs-comment"># запустить тесты на этом stage</span></span>
 
 <span class="hljs-keyword">FROM</span> base AS build
-<span class="hljs-keyword">RUN</span><span class="language-bash"> npm ci --omit=dev</span>
+<span class="hljs-comment"># devDependencies уже стоят в base: build нужен tsc и остальной toolchain</span>
 <span class="hljs-keyword">COPY</span><span class="language-bash"> src/ ./src</span>
 <span class="hljs-keyword">RUN</span><span class="language-bash"> npm run build</span>
 
@@ -23321,10 +23348,12 @@ process.<span class="hljs-title function_">on</span>(<span class="hljs-string">&
 <pre class="hljs"><code><span class="hljs-comment"># Dockerfile — ничего дополнительного</span>
 <span class="hljs-comment"># Runtime: запустить с --read-only</span>
 </code></pre>
-<pre class="hljs"><code>docker run \
+<pre class="hljs"><code><span class="hljs-comment"># --tmpfs /tmp — разрешить запись только в /tmp</span>
+<span class="hljs-comment"># --tmpfs /app/logs — и в logs, если нужно</span>
+docker run \
   --read-only \
-  --tmpfs /tmp \           <span class="hljs-comment"># разрешить запись только в /tmp</span>
-  --tmpfs /app/logs \      <span class="hljs-comment"># и в logs если нужно</span>
+  --tmpfs /tmp \
+  --tmpfs /app/logs \
   myapp
 </code></pre>
 <pre class="hljs"><code><span class="hljs-comment"># docker-compose.yml</span>
@@ -23365,9 +23394,10 @@ docs/
 <p><strong>Критический момент</strong>: без <code>.dockerignore</code> → <code>COPY . .</code> копирует <code>node_modules</code> из хоста (если есть) в контейнер → build context огромный → сборка медленная → нативные аддоны хоста попадают в образ (неправильная платформа).</p>
 <h3 id="m24-граничные-случаи-где-ломается-3" tabindex="-1">Граничные случаи — где ломается</h3>
 <p><strong>Capabilities</strong>: даже non-root процесс может иметь Linux capabilities. Дропать все явно:</p>
-<pre class="hljs"><code>docker run \
+<pre class="hljs"><code><span class="hljs-comment"># --cap-add NET_BIND_SERVICE — только если нужен порт &lt; 1024</span>
+docker run \
   --cap-drop ALL \
-  --cap-add NET_BIND_SERVICE \  <span class="hljs-comment"># только если нужен порт &lt; 1024</span>
+  --cap-add NET_BIND_SERVICE \
   myapp
 </code></pre>
 <p><strong>seccomp и AppArmor</strong>: для критичных сервисов — явные seccomp profiles. Docker default seccomp profile блокирует ~44 syscalls, но не всё.</p>
@@ -23477,15 +23507,16 @@ docs/
 </table>
 <pre class="hljs"><code># Финальный Dockerfile (реальный)
 FROM node:24-alpine AS runner
+RUN apk add --no-cache tini   # в node:alpine tini нет — ставим до USER
 USER node                          # не root
 COPY --chown=node:node dist/ dist/
 COPY --chown=node:node node_modules/ node_modules/
-ENTRYPOINT [&quot;tini&quot;, &quot;--&quot;]          # PID 1: сигналы работают
+ENTRYPOINT [&quot;tini&quot;, &quot;--&quot;]          # PID 1: reaping зомби и форвард сигналов
 CMD [&quot;node&quot;, &quot;dist/server.js&quot;]
 </code></pre>
 <h3 id="m24-грабли-найденные-в-production" tabindex="-1">Грабли, найденные в production</h3>
 <ol>
-<li><strong><code>ENTRYPOINT [&quot;node&quot;, ...]</code> без tini</strong>: контейнер с Node как PID 1 не обрабатывает SIGTERM — <code>docker stop</code> убивает через SIGKILL после таймаута, graceful shutdown не работает. tini как ENTRYPOINT — обязателен, а не «для красоты».</li>
+<li><strong>Node без shutdown-хендлера и tini</strong>: сигнал SIGTERM до PID 1 дойдёт, но без <code>process.on('SIGTERM')</code> Node завершится, не дождавшись in-flight запросов; а shell-форма <code>CMD</code> (<code>sh -c ...</code>) сигнал съедает и до node не доносит. <code>tini</code> как ENTRYPOINT — обязателен для reaping зомби и форварда сигналов дочерним процессам, а не «для красоты».</li>
 <li><strong>Холодный старт WASM</strong>: PDFiumLibrary инициализируется 500ms–1s — в контейнере это значит медленный старт при каждом рестарте/масштабировании. Модель инициализируется один раз при старте процесса, а не по запросу.</li>
 <li><strong>82 MB ≠ быстро</strong>: сжатие образа не компенсирует ~10 МБ WASM-бинаря при каждой загрузке слоя в CI/CD — docker-слой кэшируется, но при cold pull выигрыш всё равно в 8× против 680 MB.</li>
 </ol>
@@ -23744,7 +23775,7 @@ Workflow (.github/workflows/ci.yml)
 <p>Cache key формируется автоматически из <code>package-lock.json</code> hash. При изменении lock-файла кэш инвалидируется.</p>
 <h3 id="m25-ручной-cache-с-кастомным-ключом" tabindex="-1">Ручной cache с кастомным ключом</h3>
 <p>Для случаев сложнее чем npm:</p>
-<pre class="hljs"><code><span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">Cache</span> <span class="hljs-string">node_modules</span>
+<pre class="hljs"><code><span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">Cache</span> <span class="hljs-string">npm</span> <span class="hljs-string">downloads</span>
   <span class="hljs-attr">uses:</span> <span class="hljs-string">actions/cache@v6</span>
   <span class="hljs-attr">id:</span> <span class="hljs-string">npm-cache</span>
   <span class="hljs-attr">with:</span>
@@ -23753,8 +23784,9 @@ Workflow (.github/workflows/ci.yml)
     <span class="hljs-attr">restore-keys:</span> <span class="hljs-string">|
       ${{ runner.os }}-node-
 </span>
+<span class="hljs-comment"># Кэш ~/.npm ускоряет скачивание, но не заменяет установку:</span>
+<span class="hljs-comment"># node_modules на раннере может отсутствовать, поэтому npm ci выполняется всегда.</span>
 <span class="hljs-bullet">-</span> <span class="hljs-attr">run:</span> <span class="hljs-string">npm</span> <span class="hljs-string">ci</span>
-  <span class="hljs-attr">if:</span> <span class="hljs-string">steps.npm-cache.outputs.cache-hit</span> <span class="hljs-type">!=</span> <span class="hljs-string">&#x27;true&#x27;</span>
 </code></pre>
 <p><strong>restore-keys</strong> — fallback ключи по префиксу. При отсутствии точного совпадения восстановит ближайший по ключу.</p>
 <h3 id="m25-артефакты-между-jobs" tabindex="-1">Артефакты между jobs</h3>
@@ -23861,6 +23893,7 @@ t=90s: deploy ─────────────── (только на m
       <span class="hljs-attr">fail-fast:</span> <span class="hljs-literal">false</span>    <span class="hljs-comment"># не отменять другие при failure одного</span>
     <span class="hljs-attr">runs-on:</span> <span class="hljs-string">${{</span> <span class="hljs-string">matrix.os</span> <span class="hljs-string">}}</span>
     <span class="hljs-attr">steps:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-attr">uses:</span> <span class="hljs-string">actions/checkout@v7</span>
       <span class="hljs-bullet">-</span> <span class="hljs-attr">uses:</span> <span class="hljs-string">actions/setup-node@v7</span>
         <span class="hljs-attr">with:</span>
           <span class="hljs-attr">node-version:</span> <span class="hljs-string">${{</span> <span class="hljs-string">matrix.node-version</span> <span class="hljs-string">}}</span>
@@ -23876,6 +23909,7 @@ t=90s: deploy ─────────────── (только на m
       <span class="hljs-attr">version:</span> <span class="hljs-string">${{</span> <span class="hljs-string">steps.version.outputs.version</span> <span class="hljs-string">}}</span>
       <span class="hljs-attr">should-deploy:</span> <span class="hljs-string">${{</span> <span class="hljs-string">steps.check.outputs.deploy</span> <span class="hljs-string">}}</span>
     <span class="hljs-attr">steps:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-attr">uses:</span> <span class="hljs-string">actions/checkout@v7</span>
       <span class="hljs-bullet">-</span> <span class="hljs-attr">id:</span> <span class="hljs-string">version</span>
         <span class="hljs-attr">run:</span> <span class="hljs-string">echo</span> <span class="hljs-string">&quot;version=$(node -p &quot;</span><span class="hljs-string">require(&#x27;./package.json&#x27;).version&quot;)&quot;</span> <span class="hljs-string">&gt;&gt;</span> <span class="hljs-string">$GITHUB_OUTPUT</span>
       <span class="hljs-bullet">-</span> <span class="hljs-attr">id:</span> <span class="hljs-string">check</span>
@@ -24532,10 +24566,10 @@ app.<span class="hljs-title function_">use</span>(<span class="hljs-function">(<
 <span class="hljs-keyword">import</span> { <span class="hljs-title class_">OTLPMetricExporter</span> } <span class="hljs-keyword">from</span> <span class="hljs-string">&#x27;@opentelemetry/exporter-metrics-otlp-http&#x27;</span>
 <span class="hljs-keyword">import</span> { <span class="hljs-title class_">PeriodicExportingMetricReader</span> } <span class="hljs-keyword">from</span> <span class="hljs-string">&#x27;@opentelemetry/sdk-metrics&#x27;</span>
 <span class="hljs-keyword">import</span> { getNodeAutoInstrumentations } <span class="hljs-keyword">from</span> <span class="hljs-string">&#x27;@opentelemetry/auto-instrumentations-node&#x27;</span>
-<span class="hljs-keyword">import</span> { <span class="hljs-title class_">Resource</span> } <span class="hljs-keyword">from</span> <span class="hljs-string">&#x27;@opentelemetry/resources&#x27;</span>
+<span class="hljs-keyword">import</span> { resourceFromAttributes } <span class="hljs-keyword">from</span> <span class="hljs-string">&#x27;@opentelemetry/resources&#x27;</span>
 
 <span class="hljs-keyword">const</span> sdk = <span class="hljs-keyword">new</span> <span class="hljs-title class_">NodeSDK</span>({
-  <span class="hljs-attr">resource</span>: <span class="hljs-keyword">new</span> <span class="hljs-title class_">Resource</span>({
+  <span class="hljs-attr">resource</span>: <span class="hljs-title function_">resourceFromAttributes</span>({
     <span class="hljs-string">&#x27;service.name&#x27;</span>: process.<span class="hljs-property">env</span>.<span class="hljs-property">SERVICE_NAME</span> ?? <span class="hljs-string">&#x27;api&#x27;</span>,
     <span class="hljs-string">&#x27;service.version&#x27;</span>: process.<span class="hljs-property">env</span>.<span class="hljs-property">APP_VERSION</span> ?? <span class="hljs-string">&#x27;0.0.0&#x27;</span>,
     <span class="hljs-string">&#x27;deployment.environment&#x27;</span>: process.<span class="hljs-property">env</span>.<span class="hljs-property">NODE_ENV</span> ?? <span class="hljs-string">&#x27;development&#x27;</span>,
@@ -24697,7 +24731,7 @@ logger.<span class="hljs-title function_">error</span>(err)
 <hr>
 <h2 id="m26-антипаттерны" tabindex="-1">Антипаттерны</h2>
 <p><strong>1. <code>console.log</code> в production</strong>
-<code>console.log</code> синхронно записывает в stdout — блокирует event loop при высокой нагрузке. Pino асинхронен. Ещё хуже: console.log не структурирован — невозможно автоматически парсить.</p>
+<code>console.log</code> пишет в stdout синхронно для TTY/файла (асинхронно только для pipe на POSIX) — при высокой нагрузке блокирует event loop. Pino в stdout тоже синхронен по умолчанию; асинхронность даёт transport или <code>sync: false</code>. Главное — <code>console.log</code> не структурирован: невозможно автоматически парсить.</p>
 <p><strong>2. Логировать в файл напрямую</strong>
 <code>pino({ transport: { target: 'pino/file', destination: '/app/logs/app.log' } })</code> — нарушает принцип 12-factor app. Файл нужно ротировать, собирать, следить за дисковым пространством. stdout → агрегатор.</p>
 <p><strong>3. Один глобальный logger без child</strong>
@@ -24754,7 +24788,7 @@ tracer.<span class="hljs-title function_">startActiveSpan</span>(<span class="hl
 <hr>
 <h2 id="m26-anti-checklist" tabindex="-1">Anti-checklist ☠️</h2>
 <ul>
-<li>[ ] <code>console.log</code> в production — синхронный, блокирует event loop, не структурирован</li>
+<li>[ ] <code>console.log</code> в production — синхронный для TTY/файла, не структурирован</li>
 <li>[ ] Логировать в файл напрямую — нарушает 12-factor app, нужен logrotate</li>
 <li>[ ] Один глобальный logger без child — нет requestId, невозможно трассировать запрос</li>
 <li>[ ] Логировать req/res целиком — тысячи полей, включая токены в headers</li>
@@ -25179,7 +25213,7 @@ const article = {
   &quot;image&quot;: post.data.coverImage,
 }
 ---
-&lt;script type=&quot;application/ld+json&quot; set:html={JSON.stringify(article)} /&gt;
+&lt;script type=&quot;application/ld+json&quot; set:html={JSON.stringify(article).replace(/&lt;/g, '\\u003c')} /&gt;
 </code></pre>
 <h3 id="m27-граничные-случаи-где-ломается-3" tabindex="-1">Граничные случаи — где ломается</h3>
 <p><strong>Trailing slash непоследовательность</strong>: <code>/blog/post</code> vs <code>/blog/post/</code> — дублированный контент. Настроить явно и глобально:</p>
@@ -27024,7 +27058,7 @@ Google проверяет соответствие: разметка с ratingVa
 <li>BreadcrumbList с позициями Home → Blog → {post.title}. URL из <code>Astro.site</code>.</li>
 <li>BlogPosting: headline (post.data.title), image (post.data.cover), datePublished/dateModified (ISO 8601 с timezone), author[@type Person, @id, name, url], publisher[@id “/#organization” без дублирования полного объекта].
 @id для Article: <code>${siteUrl}${post.url}#article</code>. @id для Person: <code>${siteUrl}/authors/${author.slug}#person</code>.
-<code>&lt;script type=&quot;application/ld+json&quot; set:html={JSON.stringify(schema)} /&gt;</code>
+<code>&lt;script type=&quot;application/ld+json&quot; set:html={JSON.stringify(schema).replace(/&lt;/g, '\\u003c')} /&gt;</code>
 Организация определена один раз в BaseLayout.»</li>
 </ol>
 </blockquote>
@@ -29141,7 +29175,7 @@ Split (отдельный chunk):
 <h3 id="m34-граничные-случаи-где-ломается" tabindex="-1">Граничные случаи — где ломается</h3>
 <p><strong><code>loading=&quot;lazy&quot;</code> и NoScript/Googlebot</strong>: Googlebot рендерит JavaScript, но поведение <code>loading=&quot;lazy&quot;</code> может отличаться от user agent. Для SEO-критичных изображений (product images) — убедиться что src доступен без viewport check.</p>
 <p><strong><code>loading=&quot;lazy&quot;</code> и CSS background</strong>: атрибут работает только на <code>&lt;img&gt;</code> и <code>&lt;iframe&gt;</code>. CSS <code>background-image</code> — нативно не поддерживается. Нужен IntersectionObserver (раздел 3).</p>
-<p><strong>threshold браузера</strong>: Chrome загружает lazy images когда они примерно в 1250px (LTE) или 2500px (4G) от viewport — не точно на границе. Это намеренно: preload buffer. Нельзя контролировать точный порог.</p>
+<p><strong>threshold браузера</strong>: Chrome загружает lazy images когда они примерно в 1250px (быстрое соединение, 4G) или 2500px (медленное, 3G и ниже) от viewport — не точно на границе. Это намеренно: preload buffer. Нельзя контролировать точный порог.</p>
 <p><strong>Почему это важно архитектору:</strong> нативный <code>loading=&quot;lazy&quot;</code> без <code>width</code>/<code>height</code> → CLS. Браузер не знает размер до загрузки → layout shift при появлении изображения. <code>width</code> + <code>height</code> обязательны.</p>
 <hr>
 <h2 id="m34-3-intersectionobserver" tabindex="-1">3. IntersectionObserver</h2>
@@ -29206,7 +29240,7 @@ Split (отдельный chunk):
 </code></pre>
 <h3 id="m34-граничные-случаи-где-ломается-1" tabindex="-1">Граничные случаи — где ломается</h3>
 <p><strong>rootMargin и cross-origin iframes</strong>: <code>rootMargin</code> не работает когда observer используется внутри cross-origin iframe — возвращает <code>rootMargin: &quot;0px&quot;</code>. Для embedded виджетов — fallback на scroll event.</p>
-<p><strong>IntersectionObserver и display:none</strong>: элементы с <code>display: none</code> или visibility: hidden никогда не пересекают viewport (нет intersection). <code>isIntersecting</code> всегда false. Для toggle visibility — использовать <code>opacity: 0</code> или <code>height: 0</code>.</p>
+<p><strong>IntersectionObserver и display:none</strong>: элементы с <code>display: none</code> не имеют layout box и не пересекают viewport — <code>isIntersecting</code> всегда false. <code>visibility: hidden</code> место в layout сохраняет, и пересечение отслеживается. Для скрытия анимацией — <code>opacity: 0</code>, для полного исключения из потока — <code>display: none</code> или <code>height: 0</code>.</p>
 <p><strong>Почему это важно архитектору:</strong> IntersectionObserver — не полная замена нативного <code>loading=&quot;lazy&quot;</code>. Нативный использует browser preloader (сканирует HTML до парсинга DOM). IntersectionObserver — только после DOM ready. Для <code>&lt;img&gt;</code> — всегда нативный атрибут.</p>
 <hr>
 <h2 id="m34-4-code-splitting" tabindex="-1">4. Code splitting</h2>
@@ -31454,7 +31488,7 @@ controller.<span class="hljs-title function_">abort</span>()  <span class="hljs-
 <h3 id="m37-граничные-случаи-где-ломается-3" tabindex="-1">Граничные случаи — где ломается</h3>
 <p><strong><code>scheduler.yield()</code> и priority inheritance</strong>: yield возобновляет задачу с тем же приоритетом. Но если между chunks появится более приоритетная задача — она выполнится первой. Для UI-критичного кода использовать <code>user-blocking</code> priority чтобы не быть вытесненным.</p>
 <p><strong><code>scheduler.postTask()</code> и Safari &lt; 15.4</strong>: Baseline 2024 означает Safari 15.4+. Для более старых — полифил через <code>MessageChannel</code> или <code>setTimeout</code>.</p>
-<p><strong>Почему это важно архитектору:</strong> <code>scheduler.yield()</code> — правильная замена <code>setTimeout(fn, 0)</code> для chunking. setTimeout добавляет минимум 4ms задержку. yield — немедленное продолжение после обработки приоритетных задач.</p>
+<p><strong>Почему это важно архитектору:</strong> <code>scheduler.yield()</code> — правильная замена <code>setTimeout(fn, 0)</code> для chunking. У вложенного setTimeout (вложенность &gt; 5) появляется минимум 4 мс, в Node — 1 мс; yield — немедленное продолжение после обработки приоритетных задач.</p>
 <hr>
 <h2 id="m37-7-реальный-кейс-wasm-память-которую-gc-не-видит" tabindex="-1">7. Реальный кейс: WASM-память, которую GC не видит</h2>
 <h3 id="m37-контекст" tabindex="-1">Контекст</h3>
@@ -33728,19 +33762,17 @@ MCP Server
 <h2 id="m41-2-архитектурная-механика" tabindex="-1">2. Архитектурная механика</h2>
 <h3 id="m41-2-1-tools-resources-prompts" tabindex="-1">2.1. Tools, resources, prompts</h3>
 <p><strong>Tool</strong> — действие, которое агент может вызвать. У tool должны быть: schema, validation, timeout, audit log, idempotency для write-операций.</p>
-<pre class="hljs"><code><span class="hljs-comment">// Минимальная декларация tool на сервере</span>
+<pre class="hljs"><code><span class="hljs-keyword">import</span> { z } <span class="hljs-keyword">from</span> <span class="hljs-string">&#x27;zod&#x27;</span>;
+
+<span class="hljs-comment">// Минимальная декларация tool на сервере</span>
 server.<span class="hljs-title function_">registerTool</span>(
   <span class="hljs-string">&#x27;search_documents&#x27;</span>,
   {
     <span class="hljs-attr">title</span>: <span class="hljs-string">&#x27;Поиск документов&#x27;</span>,
     <span class="hljs-attr">description</span>: <span class="hljs-string">&#x27;Полнотекстовый поиск по DMS. Возвращает нормализованные результаты.&#x27;</span>,
     <span class="hljs-attr">inputSchema</span>: {
-      <span class="hljs-attr">type</span>: <span class="hljs-string">&#x27;object&#x27;</span>,
-      <span class="hljs-attr">properties</span>: {
-        <span class="hljs-attr">query</span>: { <span class="hljs-attr">type</span>: <span class="hljs-string">&#x27;string&#x27;</span>, <span class="hljs-attr">minLength</span>: <span class="hljs-number">3</span>, <span class="hljs-attr">description</span>: <span class="hljs-string">&#x27;Поисковый запрос&#x27;</span> },
-        <span class="hljs-attr">limit</span>: { <span class="hljs-attr">type</span>: <span class="hljs-string">&#x27;number&#x27;</span>, <span class="hljs-attr">minimum</span>: <span class="hljs-number">1</span>, <span class="hljs-attr">maximum</span>: <span class="hljs-number">50</span>, <span class="hljs-attr">default</span>: <span class="hljs-number">10</span> },
-      },
-      <span class="hljs-attr">required</span>: [<span class="hljs-string">&#x27;query&#x27;</span>],
+      <span class="hljs-attr">query</span>: z.<span class="hljs-title function_">string</span>().<span class="hljs-title function_">min</span>(<span class="hljs-number">3</span>).<span class="hljs-title function_">describe</span>(<span class="hljs-string">&#x27;Поисковый запрос&#x27;</span>),
+      <span class="hljs-attr">limit</span>: z.<span class="hljs-title function_">number</span>().<span class="hljs-title function_">int</span>().<span class="hljs-title function_">min</span>(<span class="hljs-number">1</span>).<span class="hljs-title function_">max</span>(<span class="hljs-number">50</span>).<span class="hljs-title function_">default</span>(<span class="hljs-number">10</span>),
     },
   },
   <span class="hljs-title function_">async</span> ({ query, limit = <span class="hljs-number">10</span> }) =&gt; {
@@ -33758,17 +33790,25 @@ server.<span class="hljs-title function_">registerTool</span>(
 );
 </code></pre>
 <p><strong>Resource</strong> — источник данных: документ, тикет, CRM-запись, лог инцидента. Resource не обязан быть файлом, это может быть virtual URI: <code>dms://documents/12345</code>.</p>
-<pre class="hljs"><code>server.<span class="hljs-title function_">registerResource</span>(
-  <span class="hljs-string">&#x27;dms://documents/{id}&#x27;</span>,
+<pre class="hljs"><code><span class="hljs-keyword">import</span> { <span class="hljs-title class_">ResourceTemplate</span> } <span class="hljs-keyword">from</span> <span class="hljs-string">&#x27;@modelcontextprotocol/sdk/server/mcp.js&#x27;</span>;
+
+server.<span class="hljs-title function_">registerResource</span>(
+  <span class="hljs-string">&#x27;document&#x27;</span>,
+  <span class="hljs-keyword">new</span> <span class="hljs-title class_">ResourceTemplate</span>(<span class="hljs-string">&#x27;dms://documents/{id}&#x27;</span>, { <span class="hljs-attr">list</span>: <span class="hljs-literal">undefined</span> }),
   {
     <span class="hljs-attr">title</span>: <span class="hljs-string">&#x27;Документ DMS&#x27;</span>,
     <span class="hljs-attr">mimeType</span>: <span class="hljs-string">&#x27;application/json&#x27;</span>,
     <span class="hljs-attr">description</span>: <span class="hljs-string">&#x27;Метаданные документа. Содержимое — через tool get_document.&#x27;</span>,
   },
-  <span class="hljs-title function_">async</span> (uri) =&gt; {
-    <span class="hljs-keyword">const</span> id = uri.<span class="hljs-property">pathname</span>.<span class="hljs-title function_">split</span>(<span class="hljs-string">&#x27;/&#x27;</span>).<span class="hljs-title function_">pop</span>();
+  <span class="hljs-title function_">async</span> (uri, { id }) =&gt; {
     <span class="hljs-keyword">const</span> meta = <span class="hljs-keyword">await</span> <span class="hljs-title function_">getDocumentMeta</span>(id);
-    <span class="hljs-keyword">return</span> { <span class="hljs-attr">text</span>: <span class="hljs-title class_">JSON</span>.<span class="hljs-title function_">stringify</span>(meta) };
+    <span class="hljs-keyword">return</span> {
+      <span class="hljs-attr">contents</span>: [{
+        <span class="hljs-attr">uri</span>: uri.<span class="hljs-property">href</span>,
+        <span class="hljs-attr">mimeType</span>: <span class="hljs-string">&#x27;application/json&#x27;</span>,
+        <span class="hljs-attr">text</span>: <span class="hljs-title class_">JSON</span>.<span class="hljs-title function_">stringify</span>(meta),
+      }],
+    };
   }
 );
 </code></pre>
@@ -33937,7 +33977,11 @@ HTTP:   Agent ──HTTPS/POST───── MCP Server (deploy) ── authn/a
 <span class="hljs-keyword">const</span> timer = <span class="hljs-built_in">setTimeout</span>(<span class="hljs-function">() =&gt;</span> controller.<span class="hljs-title function_">abort</span>(), <span class="hljs-number">30_000</span>);
 
 <span class="hljs-keyword">try</span> {
-  <span class="hljs-keyword">await</span> client.<span class="hljs-title function_">callTool</span>(<span class="hljs-string">&#x27;search_documents&#x27;</span>, { query }, { <span class="hljs-attr">signal</span>: controller.<span class="hljs-property">signal</span> });
+  <span class="hljs-keyword">await</span> client.<span class="hljs-title function_">callTool</span>(
+    { <span class="hljs-attr">name</span>: <span class="hljs-string">&#x27;search_documents&#x27;</span>, <span class="hljs-attr">arguments</span>: { query } },
+    <span class="hljs-literal">undefined</span>,
+    { <span class="hljs-attr">signal</span>: controller.<span class="hljs-property">signal</span> },
+  );
 } <span class="hljs-keyword">catch</span> (err) {
   <span class="hljs-keyword">if</span> (controller.<span class="hljs-property">signal</span>.<span class="hljs-property">aborted</span>) {
     <span class="hljs-comment">// tool может продолжать выполнение на сервере!</span>
@@ -33948,9 +33992,10 @@ HTTP:   Agent ──HTTPS/POST───── MCP Server (deploy) ── authn/a
 }
 </code></pre>
 <p>Критично: <strong>отмена вызова на клиенте не отменяет выполнение на сервере</strong>. Если tool создал тикет, а клиент отменил запрос — тикет создан. Поэтому write-tools обязаны иметь idempotency key:</p>
-<pre class="hljs"><code>POST /call_tool { tool: &quot;create_ticket&quot;, args: {...}, idempotencyKey: &quot;run-42&quot; }
-→ повторный вызов с тем же key возвращает тот же результат, не создавая дубль
+<pre class="hljs"><code>tools/call { name: &quot;create_ticket&quot;, arguments: { ..., idempotencyKey: &quot;run-42&quot; } }
+→ повторный вызов с тем же idempotencyKey в arguments возвращает тот же результат, не создавая дубль
 </code></pre>
+<p><code>idempotencyKey</code> — обычный аргумент tool в его схеме (или поле <code>_meta</code>), а не отдельное поле протокола MCP.</p>
 <h3 id="m41-граничные-случаи-где-ломается-1" tabindex="-1">Граничные случаи — где ломается</h3>
 <p><strong>Tool вернул ошибку vs LLM сломался</strong>: если tool вернул <code>{ok: false}</code>, это не error — это валидный результат, который LLM должна осмыслить. Если tool упал с исключением — это error, который надо логировать и ретраить. Смешивание этих двух случаев ломает ретри-логику агента.</p>
 <p><strong>Идемпотентность не бесплатна</strong>: хранение idempotency keys требует хранилище (Redis TTL или табличка). Если забыть TTL — табличка растёт бесконечно. Если забыть сам key — retry после timeout дублирует side effects.</p>
@@ -35382,15 +35427,23 @@ Result summary
 <p>До выполнения действия: URL allowlist, selector allowlist, no arbitrary JS, no file download, no payment actions, no external network outside target domain.</p>
 <pre class="hljs"><code><span class="hljs-keyword">function</span> <span class="hljs-title function_">validateBrowserAction</span>(<span class="hljs-params">
   <span class="hljs-attr">action</span>: <span class="hljs-title class_">BrowserAction</span>,
-  <span class="hljs-attr">policy</span>: { allowedOrigins: <span class="hljs-built_in">string</span>[] }
+  <span class="hljs-attr">policy</span>: { allowedOrigins: <span class="hljs-built_in">string</span>[] },
+  <span class="hljs-attr">currentUrl</span>: URL
 </span>): { <span class="hljs-attr">allowed</span>: <span class="hljs-built_in">boolean</span>; <span class="hljs-attr">reason</span>?: <span class="hljs-built_in">string</span> } {
+  <span class="hljs-comment">// Любое действие — только пока страница на разрешённом origin:</span>
+  <span class="hljs-comment">// клик по ссылке/редирект может увести на чужой домен, и следующий шаг уже опасен</span>
+  <span class="hljs-keyword">if</span> (!policy.<span class="hljs-property">allowedOrigins</span>.<span class="hljs-title function_">includes</span>(currentUrl.<span class="hljs-property">origin</span>)) {
+    <span class="hljs-keyword">return</span> { <span class="hljs-attr">allowed</span>: <span class="hljs-literal">false</span>, <span class="hljs-attr">reason</span>: <span class="hljs-string">`Current origin <span class="hljs-subst">${currentUrl.origin}</span> not allowed`</span> };
+  }
   <span class="hljs-keyword">if</span> (action.<span class="hljs-property">type</span> === <span class="hljs-string">&#x27;goto&#x27;</span>) {
     <span class="hljs-keyword">const</span> url = <span class="hljs-keyword">new</span> <span class="hljs-title function_">URL</span>(action.<span class="hljs-property">url</span>);
     <span class="hljs-keyword">if</span> (!policy.<span class="hljs-property">allowedOrigins</span>.<span class="hljs-title function_">includes</span>(url.<span class="hljs-property">origin</span>)) {
       <span class="hljs-keyword">return</span> { <span class="hljs-attr">allowed</span>: <span class="hljs-literal">false</span>, <span class="hljs-attr">reason</span>: <span class="hljs-string">`Origin <span class="hljs-subst">${url.origin}</span> not allowed`</span> };
     }
   }
-  <span class="hljs-keyword">if</span> (action.<span class="hljs-property">type</span> === <span class="hljs-string">&#x27;click&#x27;</span> &amp;&amp; action.<span class="hljs-property">selector</span>.<span class="hljs-title function_">includes</span>(<span class="hljs-string">&#x27;pay&#x27;</span>)) {
+  <span class="hljs-comment">// Демо-эвристика: в проде платёжные действия блокируются по URL/намерению</span>
+  <span class="hljs-comment">// и требуют человеческого approval, а не по подстроке в селекторе</span>
+  <span class="hljs-keyword">if</span> (action.<span class="hljs-property">type</span> === <span class="hljs-string">&#x27;click&#x27;</span> &amp;&amp; <span class="hljs-regexp">/(pay|checkout|payment)/i</span>.<span class="hljs-title function_">test</span>(action.<span class="hljs-property">selector</span>)) {
     <span class="hljs-keyword">return</span> { <span class="hljs-attr">allowed</span>: <span class="hljs-literal">false</span>, <span class="hljs-attr">reason</span>: <span class="hljs-string">&#x27;Payment selectors blocked&#x27;</span> };
   }
   <span class="hljs-keyword">return</span> { <span class="hljs-attr">allowed</span>: <span class="hljs-literal">true</span> };
@@ -35870,8 +35923,10 @@ Answer + citations
   <span class="hljs-keyword">return</span> docs.<span class="hljs-title function_">filter</span>(<span class="hljs-function"><span class="hljs-params">doc</span> =&gt;</span> {
     <span class="hljs-keyword">const</span> validFrom = <span class="hljs-keyword">new</span> <span class="hljs-title class_">Date</span>(doc.<span class="hljs-property">validFrom</span>);
     <span class="hljs-keyword">const</span> validTo = doc.<span class="hljs-property">validTo</span> ? <span class="hljs-keyword">new</span> <span class="hljs-title class_">Date</span>(doc.<span class="hljs-property">validTo</span>) : <span class="hljs-literal">null</span>;
+    <span class="hljs-comment">// supersededBy отдельно не фильтруем: если документ действовал на asOfDate,</span>
+    <span class="hljs-comment">// он и есть ответ на исторический вопрос, даже если позже был заменён</span>
     <span class="hljs-keyword">return</span> validFrom &lt;= asOfDate &amp;&amp; (!validTo || validTo &gt;= asOfDate);
-  }).<span class="hljs-title function_">filter</span>(<span class="hljs-function"><span class="hljs-params">doc</span> =&gt;</span> !doc.<span class="hljs-property">supersededBy</span>);
+  });
 }
 </code></pre>
 <h3 id="m45-2-4-verification-и-hallucination-cascade-control" tabindex="-1">2.4. Verification и hallucination cascade control</h3>
@@ -36755,7 +36810,7 @@ Guardrail Validator
 <pre class="hljs"><code><span class="hljs-comment">// Access Provider: агент получает scoped token, не полные credentials</span>
 <span class="hljs-keyword">async</span> <span class="hljs-keyword">function</span> <span class="hljs-title function_">getScopedToken</span>(<span class="hljs-params"><span class="hljs-attr">userId</span>: <span class="hljs-built_in">string</span>, <span class="hljs-attr">scopes</span>: <span class="hljs-built_in">string</span>[], <span class="hljs-attr">ttlMs</span>: <span class="hljs-built_in">number</span></span>): <span class="hljs-title class_">Promise</span>&lt;<span class="hljs-built_in">string</span>&gt; {
   <span class="hljs-comment">// Vault: выдаёт токен с лимитами и сроком, а не хранимое значение</span>
-  <span class="hljs-keyword">return</span> vault.<span class="hljs-title function_">issue</span>(<span class="hljs-attr">u</span>: userId, scopes, ttlMs);
+  <span class="hljs-keyword">return</span> vault.<span class="hljs-title function_">issue</span>(userId, scopes, ttlMs);
 }
 </code></pre>
 <h3 id="m47-2-5-memory-poisoning-и-data-leakage" tabindex="-1">2.5. Memory poisoning и data leakage</h3>
@@ -37279,6 +37334,7 @@ go build -ldflags=<span class="hljs-string">&quot;-H windowsgui&quot;</span> -o 
 go build -ldflags=<span class="hljs-string">&quot;-H windowsgui -X main.bundledKey=API_KEY&quot;</span> -o dist\myapp.exe .
 </code></pre>
 <p><code>-X main.bundledKey=...</code> — встраивание секрета в бинарник при сборке. В git/исходники не попадает. <code>HasKey=true</code>, настройка ключа в UI скрыта (<code>keyLocked</code>).</p>
+<p><strong>Предупреждение:</strong> вшитый ключ — это обфускация, а не secret management: он извлекается <code>strings</code>/<code>objdump</code> за минуту, один ключ на всех клиентов не отозвать и не ротировать. Для прода лучше ключ пользователя (ввод или OS keychain) либо собственный backend-прокси; вшивание — временная мера для закрытого контура.</p>
 <h3 id="m48-4-2-антивирусные-ложные-срабатывания" tabindex="-1">4.2. Антивирусные ложные срабатывания</h3>
 <p><strong>Инцидент из практики:</strong> release-бинарник (16 МБ, <code>-s -w</code>) на второй машине удалялся Defender’ом мгновенно при копировании из любого источника. Диагностика: локальный <code>MpCmdRun</code> со свежими подписями — бинарь чист → детект в <strong>облачной репутации Defender по SHA256</strong>, не в подписях.</p>
 <p>Фикс: пересборка <strong>без <code>-s -w</code></strong> (бинарник больше, символы на месте — меньше ML-триггеров), новый хеш, локальный скан чист.</p>
@@ -37597,13 +37653,15 @@ go build -ldflags=<span class="hljs-string">&quot;-H windowsgui -X main.bundledK
 <li>большие таблицы: <code>CREATE INDEX CONCURRENTLY</code> (не блокирует записи);</li>
 <li>тестировать миграции против продакшен-подобных данных.</li>
 </ul>
-<pre class="hljs"><code><span class="hljs-comment">-- ❌ Ломает старый код: пишущий запрос без region не пройдёт</span>
+<pre class="hljs"><code><span class="hljs-comment">-- ⚠️ Старый INSERT не сломается: DEFAULT подставит &#x27;&#x27;, но пустой регион</span>
+<span class="hljs-comment">--    неотличим от «не указан», и старый код продолжает писать</span>
 <span class="hljs-keyword">ALTER TABLE</span> cases <span class="hljs-keyword">ADD</span> <span class="hljs-keyword">COLUMN</span> region TEXT <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;&#x27;</span>;
 
-<span class="hljs-comment">-- ✅ Старый код колонку не видит и продолжает работать</span>
+<span class="hljs-comment">-- ✅ Старый код колонку не видит и продолжает работать; NOT NULL навешиваем</span>
+<span class="hljs-comment">--    после бэкфилла, отдельным шагом (модуль 54)</span>
 <span class="hljs-keyword">ALTER TABLE</span> cases <span class="hljs-keyword">ADD</span> <span class="hljs-keyword">COLUMN</span> region TEXT <span class="hljs-keyword">NULL</span>;
 </code></pre>
-<p>Одна строка <code>NOT NULL DEFAULT</code> — не «безопасный» шаг, а разовый. Она работает, только если в момент миграции не пишет старый код, а через час после деплоя нового кода работать начнёт. В системе с внешним потребителем (1С) это условие не выполняется никогда, поэтому переход к <code>NOT NULL</code> делается позже и отдельным шагом (модуль 54).</p>
+<p>Одна строка <code>NOT NULL DEFAULT</code> старые запросы не ломает — <code>DEFAULT</code> подставит значение. Но шаг разовый: если старый код продолжает писать, строки получат пустой регион, неотличимый от «не указан». В системе с внешним потребителем (1С) переход к <code>NOT NULL</code> делают позже и отдельным шагом (модуль 54), после бэкфилла.</p>
 <h3 id="m49-2-4-0-миграции-которые-берут-блокировку" tabindex="-1">2.4.0. Миграции, которые берут блокировку</h3>
 <p>Маленький модуль может остановить приём заявок на минуты: дело не в размере таблицы, а в том, что <code>ALTER TABLE</code> без <code>lock_timeout</code> встаёт в очередь за блокировкой и держит её до конца ожидания.</p>
 <pre class="hljs"><code><span class="hljs-comment">-- В начале каждой миграции, меняющей схему</span>
@@ -37679,10 +37737,10 @@ go build -ldflags=<span class="hljs-string">&quot;-H windowsgui -X main.bundledK
 <h3 id="m49-2-4-1-дополнение-из-практики-расширения-blind-индекс-проверка-после-pull" tabindex="-1">2.4.1. Дополнение из практики: расширения, blind-индекс, проверка после pull</h3>
 <p>Расширения — в первой миграции, а не «когда понадобится»: полнотекст, крипто и триграммы включаются в 0001, иначе первое же окружение нового разработчика падает на отсутствующем индексе. Правило после каждого pull — сверить миграции до старта API: журнал применённых против журнала кода, неприменённая миграция чинится миграцией, а не правкой кода.</p>
 <p>Шифрованные поля нельзя искать напрямую — рядом с ciphertext лежит колонка hmac- наводка для поиска и дедупликации. Заложить с первого дня: задним числом перешифровывать сотни записей больно, а поиск по шифротексту невозможен в принципе. Выбор ORM из той же серии: близость к SQL и нативные JSONB и триграммы важнее «магии» — миграции остаются читаемыми SQL-шагами, а не чёрным ящиком.</p>
-<h3 id="m49-2-4-2-gin-индекс-для-триграмм-без-операторного-класса-молча-не-работает" tabindex="-1">2.4.2. GIN-индекс для триграмм без операторного класса молча не работает</h3>
-<p>Ошибка, которая выглядит как «индекс есть, а поиск не находит» — и поэтому не находится месяцами.</p>
-<p><strong>Симптом.</strong> Создан GIN-индекс на текстовую колонку, запрос с <code>similarity()</code> и порогом отсечения возвращает ноль строк на данных, где похожие названия очевидно есть. В коде всё верно: расширение установлено, индекс на месте, <code>EXPLAIN</code> показывает, что планировщик им пользуется.</p>
-<p><strong>Почему так.</strong> <code>USING gin (col)</code> на колонке <code>text</code> <strong>без указания операторного класса</strong> резолвится в <code>btree_gin</code> → <code>text_ops</code>, а не в <code>gin_trgm_ops</code>. Индекс создаётся, занимает место, даже используется планировщиком — но это индекс точного и префиксного совпадения, а не триграмм. Триграммного индекса в базе не существует, при этом <code>CREATE INDEX</code> отработал без ошибки.</p>
+<h3 id="m49-2-4-2-gin-индекс-для-триграмм-без-операторного-класса-молча-не-тот" tabindex="-1">2.4.2. GIN-индекс для триграмм без операторного класса молча не тот</h3>
+<p>Ошибка, которая выглядит как «индекс есть, а поиск всё равно медленный» — и поэтому не находится месяцами.</p>
+<p><strong>Симптом.</strong> Создан GIN-индекс на текстовую колонку для поиска по <code>similarity()</code>/<code>%</code>, а <code>EXPLAIN</code> показывает Seq Scan, и время запроса растёт с таблицей. В коде всё верно: расширение установлено, индекс на месте.</p>
+<p><strong>Почему так.</strong> <code>USING gin (col)</code> на колонке <code>text</code> <strong>без указания операторного класса</strong> резолвится в дефолтный GIN-класс: если установлен <code>btree_gin</code>, это <code>btree_gin</code> → <code>text_ops</code>, а не <code>gin_trgm_ops</code>. Индекс создаётся, занимает место, но это индекс точного и префиксного совпадения, а не триграмм — операторы <code>pg_trgm</code> его не используют, и планировщик уходит на Seq Scan. (Если <code>btree_gin</code> не установлен, <code>CREATE INDEX</code> падает с «no default operator class for access method gin».) Пустой выдачи это не даёт — порог <code>similarity()</code> отсекает строки сам.</p>
 <pre class="hljs"><code><span class="hljs-comment">-- ❌ Молча не то, что нужно: btree_gin → text_ops</span>
 <span class="hljs-keyword">CREATE</span> INDEX idx_cp_name_trgm <span class="hljs-keyword">ON</span> counterparties <span class="hljs-keyword">USING</span> gin (name);
 
@@ -37724,7 +37782,7 @@ go build -ldflags=<span class="hljs-string">&quot;-H windowsgui -X main.bundledK
 </tr>
 </tbody>
 </table>
-<p><strong>Граница.</strong> Правило «индекс создан — значит работает» здесь неверно: <code>CREATE INDEX</code> не проверяет, что выбран нужный операторный класс. В коде это выглядит как готовое решение и проходит ревью, пока в проде не начинают спрашивать, почему поиск по названию не находит ничего.</p>
+<p><strong>Граница.</strong> Правило «индекс создан — значит работает» здесь неверно: <code>CREATE INDEX</code> не проверяет, что выбран нужный операторный класс. В коде это выглядит как готовое решение и проходит ревью, пока в проде не начинают спрашивать, почему поиск по названию такой медленный.</p>
 <p><strong>Почему это важно архитектору:</strong> любая оптимизация, эффект которой нельзя измерить, не является оптимизацией. Триграммный индекс без <code>gin_trgm_ops</code> — это оптимизация, которая не даёт эффекта, но выглядит как работающая, потому что ошибки нет.</p>
 <h3 id="m49-2-5-векторный-поиск-pgvector" tabindex="-1">2.5. Векторный поиск (pgvector)</h3>
 <pre class="hljs"><code><span class="hljs-keyword">CREATE</span> EXTENSION IF <span class="hljs-keyword">NOT</span> <span class="hljs-keyword">EXISTS</span> vector;
@@ -37902,7 +37960,7 @@ go build -ldflags=<span class="hljs-string">&quot;-H windowsgui -X main.bundledK
 <hr>
 <h3 id="m49-gin-по-тексту-значит-триграммы" tabindex="-1">«GIN по тексту — значит триграммы»</h3>
 <p><strong>Выглядит правильно:</strong> <code>CREATE INDEX … USING gin (name)</code> на текстовой колонке, запрос с <code>similarity()</code> — всё на месте.</p>
-<p><strong>Почему ошибка:</strong> без операторного класса <code>gin_trgm_ops</code> индекс резолвится в <code>btree_gin</code> → <code>text_ops</code>. Он создаётся без ошибки, занимает место, планировщик его использует — но триграммного индекса в базе не существует. <code>similarity()</code> уходит в последовательное сравнение, результат пустой на заведомо похожих данных. Проверка одна строка: в <code>pg_indexes.indexdef</code> должно быть <code>gin_trgm_ops</code>.</p>
+<p><strong>Почему ошибка:</strong> без операторного класса <code>gin_trgm_ops</code> индекс резолвится в <code>btree_gin</code> → <code>text_ops</code>. Он создаётся без ошибки, занимает место, но триграммного индекса в базе не существует: операторы <code>similarity()</code>/<code>%</code> его не используют, запрос уходит в Seq Scan — результат правильный, но медленный. Проверка одна строка: в <code>pg_indexes.indexdef</code> должно быть <code>gin_trgm_ops</code>.</p>
 <hr>
 <h2 id="m49-anti-checklist" tabindex="-1">Anti-checklist ☠️</h2>
 <ul>
@@ -37914,7 +37972,7 @@ go build -ldflags=<span class="hljs-string">&quot;-H windowsgui -X main.bundledK
 <li>[ ] Редактировать опубликованные миграции — schema drift у команд</li>
 <li>[ ] ALTER NOT NULL на 10M строк без CONCURRENTLY — блокировка таблицы</li>
 <li>[ ] Векторы без model_version — после смены embedding всё несовместимо</li>
-<li>[ ] GIN-индекс по тексту без <code>gin_trgm_ops</code> — создаётся без ошибки, не даёт эффекта, <code>similarity()</code> отдаёт пусто</li>
+<li>[ ] GIN-индекс по тексту без <code>gin_trgm_ops</code> — создаётся без ошибки, не даёт эффекта: <code>similarity()</code> уходит в Seq Scan</li>
 <li>[ ] Порог <code>similarity()</code> выше фактического распределения — поиск «не находит» заведомо похожие строки</li>
 <li>[ ] Расширения не в первой миграции — окружение без <code>initdb</code>-скрипта падает на отсутствующем расширении</li>
 <li>[ ] Представление (view) создаётся руками, а не миграцией — не воспроизводится на новом окружении</li>
@@ -38127,7 +38185,7 @@ go build -ldflags=<span class="hljs-string">&quot;-H windowsgui -X main.bundledK
 </tr>
 </tbody>
 </table>
-<p><strong>Key rotation</strong>: несколько ключей одного провайдера для обхода rate limit; ротация по нагрузке. Fallback: при отказе/превышении бюджета — дешёвая модель.</p>
+<p><strong>Key rotation</strong>: несколько ключей одного провайдера для распределения нагрузки и ротации при компрометации. Осторожно: гонять ключи ради обхода rate limit — нарушение ToS провайдера и риск бана; штатные лимиты лечатся очередью и backoff (модуль 23). Fallback: при отказе/превышении бюджета — дешёвая модель.</p>
 <h3 id="m50-2-4-cost-per-task-бюджеты" tabindex="-1">2.4. Cost per task бюджеты</h3>
 <pre class="hljs"><code><span class="hljs-comment"># Бюджет на задачу</span>
 <span class="hljs-attr">budget:</span>
@@ -38159,7 +38217,7 @@ go build -ldflags=<span class="hljs-string">&quot;-H windowsgui -X main.bundledK
   цена попытки:  0.3¢     верных: 92%   среднее попыток: 1.9
   cost_per_correct = 0.3¢ × 1.9 / 0.92 = 0.62¢
 </code></pre>
-<p>То есть по cost per task C кажется почти как A (0.57¢ против 0.30¢), а по cost per correct — в 1.4 раза дороже B-подобного решения при заметно лучшем качестве. Когда к результату предъявляется проверка (сверка с источником, валидация схемой, повторный разбор), неверный результат стоит дорого: это ручная переделка, отправка на доработку или, для регулируемых данных, объяснение перед проверяющим.</p>
+<p>То есть по cost per task C кажется почти как A (0.57¢ против 0.30¢), а по cost per correct — в 1.4 раза дороже A (0.62¢ против 0.43¢), но в 3.3 раза дешевле B (2.08¢) при заметно лучшем качестве, чем A. Когда к результату предъявляется проверка (сверка с источником, валидация схемой, повторный разбор), неверный результат стоит дорого: это ручная переделка, отправка на доработку или, для регулируемых данных, объяснение перед проверяющим.</p>
 <p>Практическое правило: <strong>обе метрики считаются всегда, решение принимается по <code>cost_per_correct</code></strong>, а <code>cost_per_task</code> остаётся операционной метрикой для алертов и бюджетов.</p>
 <p><strong>Граничные случаи — где ломается:</strong></p>
 <p><strong>Нулевая стоимость ошибки.</strong> Если результат проверяется автоматически и неверный отбрасывается бесплатно, знаменатель растёт, и <code>cost_per_correct</code> сходится к <code>cost_per_task</code>. Пока это так, оптимизировать можно по task. Как только появляется ручная проверка — знаменатель становится меньше, и метрики расходятся.</p>
@@ -38280,12 +38338,12 @@ alert:    cost_per_day &gt; 2× среднего
 <hr>
 <h2 id="m50-реальный-кейс" tabindex="-1">Реальный кейс</h2>
 <h3 id="m50-входные-данные" tabindex="-1">Входные данные</h3>
-<p>Пайплайн обработки документов, 2000 документов/день. Итерация 1: всё через облачную VLM — <code>$15/день</code>. Итерация 2: cascade filter + кэш embeddings — <code>$4.20/день</code>. Бюджет заказчика: <code>$50/мес</code>.</p>
+<p>Пайплайн обработки документов, 2000 документов/день. Итерация 1 (500 документов/день): всё через облачную VLM — <code>$15/день</code> (≈<code>$450/мес</code>). Итерация 2 (2000 документов/день): cascade filter + кэш embeddings — <code>$4.20/день</code> (≈<code>$126/мес</code>). Бюджет заказчика: <code>$150/мес</code>.</p>
 <h3 id="m50-гипотеза" tabindex="-1">Гипотеза</h3>
 <p>Cascade (SLM gate → VLM) + L1/L2 embedding cache + дешёвый fallback удержат cost в бюджете без потери качества.</p>
 <h3 id="m50-что-получилось" tabindex="-1">Что получилось</h3>
-<pre class="hljs"><code>Итерация 1:  500 документов/день × $0.03 = $15/день
-Итерация 2:  2000 документов/день → $4.20/день
+<pre class="hljs"><code>Итерация 1:  500 документов/день × $0.03 = $15/день (≈ $450/мес — бюджет превышен втрое)
+Итерация 2:  2000 документов/день → $4.20/день (≈ $126/мес — в бюджете $150)
   ├── Cascade: 30% в VLM, 70% pytesseract + text LLM (в 5× дешевле)
   ├── Embedding cache L1+L2: hit 94%, cost −94%
   └── Cost/task: $0.0021 (против $0.03 в итерации 1)
@@ -38446,7 +38504,7 @@ alert:    cost_per_day &gt; 2× среднего
 <p>API-контракт — не документация, а <strong>интерфейс между двумя независимыми системами</strong>. Внутренний код меняется свободно; контракт — заморожен на годы, потому что потребитель живёт по своей версии контракта.</p>
 <pre class="hljs"><code>Команда A (CourtDesk)                    Команда B (1С, бухгалтерия)
    │                                             │
-   │  контракт: OpenAPI 3.1 spec ───────────────►│
+   │  контракт: OpenAPI 3.2 spec ───────────────►│
    │  (ресурсы, коды, форматы, версия)            │
    │                                             │
    │  релиз v1.2  ───────────────────────────────►│  интеграция на 1С-версии v1
@@ -38465,13 +38523,13 @@ alert:    cost_per_day &gt; 2× среднего
   <span class="hljs-attr">contract:</span>
     <span class="hljs-attr">runs-on:</span> <span class="hljs-string">ubuntu-latest</span>
     <span class="hljs-attr">steps:</span>
-      <span class="hljs-bullet">-</span> <span class="hljs-attr">uses:</span> <span class="hljs-string">actions/checkout@v4</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-attr">uses:</span> <span class="hljs-string">actions/checkout@v7</span>
       <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">Validate</span> <span class="hljs-string">OpenAPI</span> <span class="hljs-string">spec</span>
         <span class="hljs-attr">run:</span> <span class="hljs-string">npx</span> <span class="hljs-string">@redocly/cli</span> <span class="hljs-string">lint</span> <span class="hljs-string">api/openapi.yaml</span>
       <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">Contract</span> <span class="hljs-string">tests</span> <span class="hljs-string">(server</span> <span class="hljs-string">agrees</span> <span class="hljs-string">with</span> <span class="hljs-string">spec)</span>
         <span class="hljs-attr">run:</span> <span class="hljs-string">go</span> <span class="hljs-string">test</span> <span class="hljs-string">./internal/api/...</span> <span class="hljs-string">-run</span> <span class="hljs-string">Contract</span>
-      <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">Example</span> <span class="hljs-string">snapshots</span> <span class="hljs-string">(spec</span> <span class="hljs-string">agrees</span> <span class="hljs-string">with</span> <span class="hljs-string">reality)</span>
-        <span class="hljs-attr">run:</span> <span class="hljs-string">npx</span> <span class="hljs-string">@redocly/cli</span> <span class="hljs-string">preview-docs</span> <span class="hljs-string">api/openapi.yaml</span> <span class="hljs-string">--silent</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">Docs</span> <span class="hljs-string">build</span>
+        <span class="hljs-attr">run:</span> <span class="hljs-string">npx</span> <span class="hljs-string">@redocly/cli</span> <span class="hljs-string">build-docs</span> <span class="hljs-string">api/openapi.yaml</span> <span class="hljs-string">-o</span> <span class="hljs-string">dist/api-docs.html</span>
 </code></pre>
 <h3 id="m51-граничные-случаи-где-ломается" tabindex="-1">Граничные случаи — где ломается</h3>
 <p><strong>«Контракт — это README».</strong> Второй источник правды расходится с реальностью через месяц. Если спецификации нет — потребитель дочитывает реальность по поведению API и зашивает её в свою логику. Любое последующее «исправление» для него — ломающее изменение.</p>
@@ -38627,11 +38685,13 @@ https://api.courtdesk.ru/v2/cases
 </tr>
 </tbody>
 </table>
-<p><strong>Deprecation policy — письменная и измеряемая:</strong> заголовок <code>Deprecation: true</code> + <code>Sunset: &lt;дата&gt;</code> на старых эндпоинтах, минимум 12 месяцев между объявлением и удалением, шлюз логирует клиентов, которые ещё ходят в старую версию.</p>
+<p><strong>Deprecation policy — письменная и измеряемая:</strong> заголовок <code>Deprecation: @&lt;unix-время&gt;</code> (RFC 9745, Structured Field Date) + <code>Sunset: &lt;HTTP-date&gt;</code> (RFC 8594) на старых эндпоинтах, минимум 12 месяцев между объявлением и удалением, шлюз логирует клиентов, которые ещё ходят в старую версию.</p>
 <h3 id="m51-реализация-заголовки-deprecation" tabindex="-1">Реализация: заголовки deprecation</h3>
 <pre class="hljs"><code><span class="hljs-comment">// Заголовки deprecated-эндпоинта (net/http, Go 1.27)</span>
-w.Header().Set(<span class="hljs-string">&quot;Deprecation&quot;</span>, <span class="hljs-string">&quot;true&quot;</span>)
-w.Header().Set(<span class="hljs-string">&quot;Sunset&quot;</span>, <span class="hljs-string">&quot;2027-08-01T00:00:00Z&quot;</span>)
+<span class="hljs-comment">// RFC 9745: Deprecation — Structured Field Date, Unix-время с @</span>
+<span class="hljs-comment">// RFC 8594: Sunset — HTTP-date в формате IMF-fixdate</span>
+w.Header().Set(<span class="hljs-string">&quot;Deprecation&quot;</span>, <span class="hljs-string">&quot;@1817078400&quot;</span>)                    <span class="hljs-comment">// 2027-08-01T00:00:00Z</span>
+w.Header().Set(<span class="hljs-string">&quot;Sunset&quot;</span>, <span class="hljs-string">&quot;Sun, 01 Aug 2027 00:00:00 GMT&quot;</span>)
 w.Header().Set(<span class="hljs-string">&quot;Link&quot;</span>, <span class="hljs-string">`&lt;/docs/v2/migration&gt;; rel=&quot;deprecation&quot;`</span>)
 </code></pre>
 <p>Клиентская логика при получении <code>Deprecation</code> — логировать и запланировать миграцию; не молча продолжать.</p>
@@ -38800,7 +38860,7 @@ LIMIT $<span class="hljs-number">3</span>;
 <h3 id="m51-граничные-случаи-где-ломается-4" tabindex="-1">Граничные случаи — где ломается</h3>
 <p><strong>200 с ошибкой внутри.</strong> «Чтобы не смущать клиента» — антипаттерн: <code>{&quot;success&quot;: false, &quot;data&quot;: null}</code>. Потребитель обязан проверять <code>success</code> у каждого ответа; пропустил проверку — обработал ошибку как успех. Статусы HTTP для этого и существуют.</p>
 <p><strong>Ошибка без деталей.</strong> 400 без указания, какое поле невалидно: 1С-разработчик угадывает. <code>details</code> с машинным указанием поля (<code>{&quot;field&quot;: &quot;case_number&quot;, &quot;reason&quot;: &quot;unparseable&quot;}</code>) превращает баг-репорты в фиксы.</p>
-<p><strong>409 vs 422.</strong> 422 — «запрос не может быть выполнен по данным» (повторный импорт с другим содержимым — конфликт), 409 — «состояние ресурса мешает» (дело закрыто, событие нельзя добавить). Путаница кодов = кривая обработка у клиента: он перестаёт различать retryable и не-retryable.</p>
+<p><strong>409 vs 422.</strong> 409 Conflict — конфликт с текущим состоянием ресурса или дубликат с другим содержимым (дело уже существует, повторный импорт с другим телом); 422 Unprocessable Content — семантическая ошибка валидации (номер дела не прошёл нормализацию). Путаница кодов = кривая обработка у клиента: он перестаёт различать retryable и не-retryable.</p>
 <p><strong>Слишком разговорчивые 5xx.</strong> Тело с трассировкой стека в ответе — утечка и мусор. 5xx — код + request_id, трассировка — в лог сервера.</p>
 <p><strong>Почему это важно архитектору:</strong> контракт ошибок — первое, что пишет потребитель, когда интеграция ломается. Хороший контракт ошибок сокращает среднее время починки интеграции с часов до минут.</p>
 <p><strong>Практический вывод для архитектора:</strong> стабильный машинный <code>code</code>, <code>request_id</code> везде, честные статусы, <code>Retry-After</code> на 429, детали валидации в <code>details</code>. Никогда — 200 с ошибкой внутри.</p>
@@ -39054,7 +39114,7 @@ X-RateLimit-Reset: 60
 </blockquote>
 <p>Хорошая формулировка:</p>
 <blockquote>
-<p>«Спроектируй OpenAPI 3.1 контракт для модуля CourtDesk: ресурсы <code>courts</code>, <code>cases</code>, <code>case_events</code>, <code>case_participants</code>, <code>documents</code>. Все пути под префиксом <code>/v1</code>. Версия в URL, не в заголовке. Для каждого ресурса — GET списка (пагинация cursor, query-параметры <code>limit</code> ≤ 1000, <code>cursor</code>, <code>updated_after</code>), GET по id, POST создания с идемпотентностью по бизнес-ключу <code>(court_id, case_number)</code>. Опиши схему ошибки: <code>{code, message, details, request_id}</code>. Проверь линтером (@redocly/cli lint).»</p>
+<p>«Спроектируй OpenAPI 3.2 контракт для модуля CourtDesk: ресурсы <code>courts</code>, <code>cases</code>, <code>case_events</code>, <code>case_participants</code>, <code>documents</code>. Все пути под префиксом <code>/v1</code>. Версия в URL, не в заголовке. Для каждого ресурса — GET списка (пагинация cursor, query-параметры <code>limit</code> ≤ 1000, <code>cursor</code>, <code>updated_after</code>), GET по id, POST создания с идемпотентностью по бизнес-ключу <code>(court_id, case_number)</code>. Опиши схему ошибки: <code>{code, message, details, request_id}</code>. Проверь линтером (@redocly/cli lint).»</p>
 </blockquote>
 <p>Формула: конкретные ресурсы + версия в URL + пагинация + идемпотентность + контракт ошибок + линтер.</p>
 <hr>
@@ -39094,7 +39154,7 @@ X-RateLimit-Reset: 60
 <h2 id="m51-чеклист-архитектора" tabindex="-1">Чеклист архитектора</h2>
 <h3 id="m51-контракт" tabindex="-1">Контракт</h3>
 <ul>
-<li>[ ] OpenAPI 3.1 — единственный source of truth, контрактные тесты в CI</li>
+<li>[ ] OpenAPI 3.2 — единственный source of truth, контрактные тесты в CI</li>
 <li>[ ] Поля только добавляются; семантические изменения — новая версия</li>
 <li>[ ] Плоские объекты, ISO 8601 UTC, суммы — строки/копейки, поля на английском</li>
 <li>[ ] Enum-расширение согласовано с обработкой unknown-значений</li>
@@ -39331,23 +39391,32 @@ resp, err := http.DefaultClient.Do(req)
 }
 
 <span class="hljs-keyword">const</span> <span class="hljs-title function_">retryable</span> = (<span class="hljs-params"><span class="hljs-attr">status</span>: <span class="hljs-built_in">number</span></span>) =&gt;
-  status === <span class="hljs-number">408</span> || status === <span class="hljs-number">429</span> || status &gt;= <span class="hljs-number">500</span>;
+  status === <span class="hljs-number">408</span> || status === <span class="hljs-number">429</span> ||
+  status === <span class="hljs-number">500</span> || status === <span class="hljs-number">502</span> || status === <span class="hljs-number">503</span> || status === <span class="hljs-number">504</span>;
+
+<span class="hljs-keyword">const</span> <span class="hljs-title function_">sleep</span> = (<span class="hljs-params"><span class="hljs-attr">ms</span>: <span class="hljs-built_in">number</span></span>) =&gt; <span class="hljs-keyword">new</span> <span class="hljs-title class_">Promise</span>&lt;<span class="hljs-built_in">void</span>&gt;(<span class="hljs-function">(<span class="hljs-params">resolve</span>) =&gt;</span> <span class="hljs-built_in">setTimeout</span>(resolve, ms));
 
 <span class="hljs-keyword">async</span> <span class="hljs-keyword">function</span> <span class="hljs-title function_">callWithRetry</span>(<span class="hljs-params"><span class="hljs-attr">fn</span>: () =&gt; <span class="hljs-title class_">Promise</span>&lt;<span class="hljs-title class_">Response</span>&gt;, maxAttempts = <span class="hljs-number">4</span></span>) {
   <span class="hljs-keyword">for</span> (<span class="hljs-keyword">let</span> attempt = <span class="hljs-number">0</span>; ; attempt++) {
-    <span class="hljs-keyword">const</span> resp = <span class="hljs-keyword">await</span> <span class="hljs-title function_">fn</span>();
-    <span class="hljs-keyword">if</span> (resp.<span class="hljs-property">status</span> &lt; <span class="hljs-number">500</span> &amp;&amp; resp.<span class="hljs-property">status</span> !== <span class="hljs-number">408</span> &amp;&amp; resp.<span class="hljs-property">status</span> !== <span class="hljs-number">429</span>) <span class="hljs-keyword">return</span> resp;
-    <span class="hljs-keyword">if</span> (attempt &gt;= maxAttempts - <span class="hljs-number">1</span>) <span class="hljs-keyword">return</span> resp;
-    <span class="hljs-keyword">if</span> (resp.<span class="hljs-property">status</span> === <span class="hljs-number">429</span>) {
-      <span class="hljs-keyword">const</span> after = <span class="hljs-title class_">Number</span>(resp.<span class="hljs-property">headers</span>.<span class="hljs-title function_">get</span>(<span class="hljs-string">&#x27;retry-after&#x27;</span>));
-      <span class="hljs-keyword">await</span> <span class="hljs-title function_">sleep</span>(<span class="hljs-title class_">Number</span>.<span class="hljs-built_in">isFinite</span>(after) ? after * <span class="hljs-number">1000</span> : <span class="hljs-title function_">retryDelay</span>(attempt));
-    } <span class="hljs-keyword">else</span> {
+    <span class="hljs-keyword">try</span> {
+      <span class="hljs-keyword">const</span> resp = <span class="hljs-keyword">await</span> <span class="hljs-title function_">fn</span>();
+      <span class="hljs-keyword">if</span> (!<span class="hljs-title function_">retryable</span>(resp.<span class="hljs-property">status</span>) || attempt &gt;= maxAttempts - <span class="hljs-number">1</span>) <span class="hljs-keyword">return</span> resp;
+      <span class="hljs-keyword">if</span> (resp.<span class="hljs-property">status</span> === <span class="hljs-number">429</span>) {
+        <span class="hljs-keyword">const</span> header = resp.<span class="hljs-property">headers</span>.<span class="hljs-title function_">get</span>(<span class="hljs-string">&#x27;retry-after&#x27;</span>);
+        <span class="hljs-keyword">const</span> after = header === <span class="hljs-literal">null</span> ? <span class="hljs-title class_">NaN</span> : <span class="hljs-title class_">Number</span>(header);
+        <span class="hljs-keyword">await</span> <span class="hljs-title function_">sleep</span>(<span class="hljs-title class_">Number</span>.<span class="hljs-built_in">isFinite</span>(after) ? after * <span class="hljs-number">1000</span> : <span class="hljs-title function_">retryDelay</span>(attempt));
+      } <span class="hljs-keyword">else</span> {
+        <span class="hljs-keyword">await</span> <span class="hljs-title function_">sleep</span>(<span class="hljs-title function_">retryDelay</span>(attempt));
+      }
+    } <span class="hljs-keyword">catch</span> (err) {
+      <span class="hljs-comment">// сетевой обрыв — тоже retry, пока есть попытки</span>
+      <span class="hljs-keyword">if</span> (attempt &gt;= maxAttempts - <span class="hljs-number">1</span>) <span class="hljs-keyword">throw</span> err;
       <span class="hljs-keyword">await</span> <span class="hljs-title function_">sleep</span>(<span class="hljs-title function_">retryDelay</span>(attempt));
     }
   }
 }
 </code></pre>
-<p><strong>Retry-бюджет:</strong> не «сколько попыток», а «сколько суммарного времени и запросов мы готовы потратить». <code>maxAttempts × maxDelay</code> — бюджет; для AI-пайплайнов с лимитами (модуль 11) бюджет критичен: 5 попыток × 10 секунд — полминуты на одну задачу.</p>
+<p><strong>Retry-бюджет:</strong> не «сколько попыток», а «сколько суммарного времени и запросов мы готовы потратить». <code>maxAttempts × maxDelay</code> — верхняя оценка бюджета; для AI-пайплайнов с лимитами (модуль 11) бюджет критичен: 5 попыток × 10 секунд — до 50 секунд на одну задачу.</p>
 <h3 id="m52-retry-storm-почему-каскад-ретраев-убивает-систему" tabindex="-1">Retry Storm — почему каскад ретраев убивает систему</h3>
 <p>Сценарий: сервис B лёг. Десять клиентов A1…A10 ретраят с одинаковым интервалом → пики запросов в одни и те же моменты → B не восстанавливается → больше клиентов видят ошибки → шторм.</p>
 <pre class="hljs"><code>t=0   B упал
@@ -39748,7 +39817,7 @@ t=2s  10 запросов пиком → блокировка (403) на 24 ча
 <h2 id="m52-чеклист-архитектора" tabindex="-1">Чеклист архитектора</h2>
 <h3 id="m52-таймауты" tabindex="-1">Таймауты</h3>
 <ul>
-<li>[ ] Таймаут на соединение, вызов, общий бюджет (клиентский ≤ серверного)</li>
+<li>[ ] Таймаут на соединение, вызов, общий бюджет (серверный ≤ клиентского)</li>
 <li>[ ] Deadline распространяется через context/AbortSignal на все вызовы</li>
 <li>[ ] Фоновые задачи отделены от таймаутов ожидания (очередь)</li>
 </ul>
@@ -40015,7 +40084,7 @@ src/modules/cli/
 <span class="hljs-keyword">export</span> <span class="hljs-keyword">interface</span> <span class="hljs-title class_">CaseStore</span> {
   <span class="hljs-title function_">find</span>(<span class="hljs-attr">id</span>: <span class="hljs-title class_">CaseId</span>): <span class="hljs-title class_">Promise</span>&lt;<span class="hljs-title class_">Case</span> | <span class="hljs-literal">null</span>&gt;;
   <span class="hljs-title function_">listByCourt</span>(<span class="hljs-attr">court</span>: <span class="hljs-title class_">CourtRef</span>): <span class="hljs-title class_">Promise</span>&lt;<span class="hljs-keyword">readonly</span> <span class="hljs-title class_">Case</span>[]&gt;;
-  <span class="hljs-title function_">save</span>(<span class="hljs-attr">case</span>: <span class="hljs-title class_">Case</span>): <span class="hljs-title class_">Promise</span>&lt;<span class="hljs-built_in">void</span>&gt;;
+  <span class="hljs-title function_">save</span>(<span class="hljs-attr">item</span>: <span class="hljs-title class_">Case</span>): <span class="hljs-title class_">Promise</span>&lt;<span class="hljs-built_in">void</span>&gt;;
 }
 </code></pre>
 <p>Обрати внимание: <code>find</code> возвращает доменный <code>Case</code>, а не <code>CaseRow</code>. Иначе data coupling возвращается через заднюю дверь, и модуль больше не может сменить хранилище.</p>
@@ -40083,8 +40152,8 @@ src/modules/cli/
 <pre class="hljs"><code><span class="hljs-comment">// ❌ Ambient: откуда взялся logger — не видно</span>
 <span class="hljs-keyword">export</span> <span class="hljs-keyword">async</span> <span class="hljs-keyword">function</span> <span class="hljs-title function_">handleCase</span>(<span class="hljs-params"><span class="hljs-attr">id</span>: <span class="hljs-built_in">string</span></span>) {
   logger.<span class="hljs-title function_">info</span>(<span class="hljs-string">&#x27;start&#x27;</span>);          <span class="hljs-comment">// откуда logger?</span>
-  <span class="hljs-keyword">const</span> <span class="hljs-keyword">case</span> = <span class="hljs-keyword">await</span> store.<span class="hljs-title function_">find</span>(id);  <span class="hljs-comment">// откуда store?</span>
-  <span class="hljs-keyword">return</span> <span class="hljs-keyword">case</span>;
+  <span class="hljs-keyword">const</span> item = <span class="hljs-keyword">await</span> store.<span class="hljs-title function_">find</span>(id);  <span class="hljs-comment">// откуда store?</span>
+  <span class="hljs-keyword">return</span> item;
 }
 </code></pre>
 <p><strong>Граничные случаи — где ломается:</strong></p>
@@ -40605,8 +40674,9 @@ DO $$
 <pre class="hljs"><code><span class="hljs-keyword">ALTER TABLE</span> contracts <span class="hljs-keyword">ALTER</span> <span class="hljs-keyword">COLUMN</span> region <span class="hljs-keyword">SET</span> <span class="hljs-keyword">NOT NULL</span>;
 <span class="hljs-comment">-- пауза: убедиться, что ни один инстанс не пишет NULL</span>
 <span class="hljs-keyword">ALTER TABLE</span> contracts <span class="hljs-keyword">DROP</span> <span class="hljs-keyword">COLUMN</span> legacy_region;
-<span class="hljs-keyword">DROP</span> <span class="hljs-keyword">FUNCTION</span> contracts_sync_region();
+<span class="hljs-comment">-- сначала триггер: функция от него зависит и без CASCADE не удалится</span>
 <span class="hljs-keyword">DROP</span> <span class="hljs-keyword">TRIGGER</span> contracts_region_sync <span class="hljs-keyword">ON</span> contracts;
+<span class="hljs-keyword">DROP</span> <span class="hljs-keyword">FUNCTION</span> contracts_sync_region();
 </code></pre>
 <h3 id="m54-инструмент-который-делает-шаги-1-4-за-один-раз" tabindex="-1">Инструмент, который делает шаги 1–4 за один раз</h3>
 <p><code>pgroll</code> версионирует схему: держит старую и новую версии одновременно через view’ы над физическими таблицами, бэкфиллит скрытыми колонками батчами и откатывается откатом версии, а не обратной миграцией.</p>
@@ -40760,11 +40830,11 @@ pgroll complete                   <span class="hljs-comment"># старая сх
 </code></pre>
 <p><strong>Deprecation как процесс, а не заголовок:</strong></p>
 <pre class="hljs"><code><span class="hljs-meta">HTTP/1.1</span> <span class="hljs-number">200</span> OK
-<span class="hljs-attribute">Deprecation</span><span class="hljs-punctuation">: </span>true
-<span class="hljs-attribute">Sunset</span><span class="hljs-punctuation">: </span>Sat, 30 Nov 2026 23:59:59 GMT
+<span class="hljs-attribute">Deprecation</span><span class="hljs-punctuation">: </span>@1796083199
+<span class="hljs-attribute">Sunset</span><span class="hljs-punctuation">: </span>Mon, 30 Nov 2026 23:59:59 GMT
 <span class="hljs-attribute">Link</span><span class="hljs-punctuation">: </span>&lt;https://docs/api/v2/migration&gt;; rel=&quot;deprecation&quot;
 </code></pre>
-<p>Депрекация работает, только если по ней есть метрика: кто из потребителей ещё шлёт старое. У 1С нет активной авторизации — придётся идентифицировать по <code>User-Agent</code>, по формату запроса или по имени базы в параметрах.</p>
+<p>Депрекация работает, только если по ней есть метрика: кто из потребителей ещё шлёт старое. Если потребитель не передаёт токен или ключ (например, 1С в старом контуре) — придётся идентифицировать по <code>User-Agent</code>, по формату запроса или по имени базы в параметрах.</p>
 <p><strong>Граничные случаи — где ломается:</strong></p>
 <p><strong>Клиент с кэшем ответа старой формы.</strong> Ответ закешировали на сутки, сервер убрал поле — клиент падает через сутки, когда обновление уже прошло и все уверены, что всё в порядке.</p>
 <p><strong>Enum, расширенный без предупреждения, ломает не только старых клиентов.</strong> Новый сервер может вернуть значение, которое старый десктопный клиент 1С покажет как пустое поле, и бухгалтер не заметит — а расчёт пойдёт неверно. Расширение enum для интегратора хуже, чем для веб-клиента: у веба есть JS с <code>default</code>, у 1С — типизированная форма.</p>
@@ -40870,15 +40940,20 @@ rg -n <span class="hljs-string">&quot;removeAfter:\s*(\d{4}-\d{2}-\d{2})&quot;</
 <pre class="hljs"><code><span class="hljs-comment"># .github/workflows/deploy.yml</span>
 <span class="hljs-attr">jobs:</span>
   <span class="hljs-attr">migrate:</span>
-    <span class="hljs-comment"># Отдельная job: миграция применяется и коммитится ДО деплоя кода</span>
-    <span class="hljs-bullet">-</span> <span class="hljs-attr">run:</span> <span class="hljs-string">npm</span> <span class="hljs-string">run</span> <span class="hljs-string">migrate:up</span>
-    <span class="hljs-bullet">-</span> <span class="hljs-attr">run:</span> <span class="hljs-string">git</span> <span class="hljs-string">add</span> <span class="hljs-string">migrations/</span> <span class="hljs-string">&amp;&amp;</span> <span class="hljs-string">git</span> <span class="hljs-string">commit</span> <span class="hljs-string">-m</span> <span class="hljs-string">&quot;chore: миграция N применена&quot;</span>
+    <span class="hljs-attr">runs-on:</span> <span class="hljs-string">ubuntu-latest</span>
+    <span class="hljs-attr">steps:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-attr">uses:</span> <span class="hljs-string">actions/checkout@v7</span>
+      <span class="hljs-comment"># Отдельная job: миграция применяется ДО деплоя кода</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-attr">run:</span> <span class="hljs-string">npm</span> <span class="hljs-string">run</span> <span class="hljs-string">migrate:up</span>
   <span class="hljs-attr">deploy:</span>
     <span class="hljs-attr">needs:</span> <span class="hljs-string">migrate</span>
-    <span class="hljs-comment"># Код деплоится на expand-совместимую схему: старое поле ещё есть</span>
-    <span class="hljs-bullet">-</span> <span class="hljs-attr">run:</span> <span class="hljs-string">./deploy.sh</span>
+    <span class="hljs-attr">runs-on:</span> <span class="hljs-string">ubuntu-latest</span>
+    <span class="hljs-attr">steps:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-attr">uses:</span> <span class="hljs-string">actions/checkout@v7</span>
+      <span class="hljs-comment"># Код деплоится на expand-совместимую схему: старое поле ещё есть</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-attr">run:</span> <span class="hljs-string">./deploy.sh</span>
 </code></pre>
-<p>Коммит миграции важен: он делает применённое состояние видимым в истории. Без него следующий деплой попытается применить ту же миграцию повторно.</p>
+<p>Повторный запуск не применит миграцию дважды: применённые версии трекает сам migration-runner (таблица <code>schema_migrations</code> у Flyway/golang-migrate), а не git. Коммитить миграции из CI не нужно — они уже в репозитории.</p>
 <p><strong>Граничные случаи — где ломается:</strong></p>
 <p><strong>Rolling-деплой со сменой схемы = смесь версий на одной базе.</strong> Во время раскатки часть инстансов со старым кодом, часть с новым, все на одной схеме. Если новый код удалил поле, которое старый пишет, — потеря данных при откате на старый код. Отсюда правило: раскатка возможна, только пока схема покрывает обе версии.</p>
 <p><strong>Инерция соединений.</strong> База данных не отдаёт соединение мгновенно: пул, keep-alive, долгие транзакции. Деплой «мгновенный», а старый процесс живёт ещё минуту. Отсюда два требования: graceful shutdown с завершением текущих запросов (модуль 18) и <code>lock_timeout</code> для миграций, идущих параллельно.</p>
@@ -41120,11 +41195,11 @@ rg -n <span class="hljs-string">&quot;removeAfter:\s*(\d{4}-\d{2}-\d{2})&quot;</
 <h2 id="m55-2-файловый-источник-истины" tabindex="-1">2. Файловый источник истины</h2>
 <p>Рабочее состояние лежит в git. Локальная копия — рабочая копия, синхронизируемая с remote. Правило простое и жёсткое:</p>
 <p><strong>Записал в файл — закоммитил. Не закоммитил — состояния нет.</strong></p>
-<pre class="hljs"><code><span class="hljs-comment"># Порядок фиксации состояния</span>
+<pre class="hljs"><code># Порядок фиксации состояния
 1. Правки в файлы
 2. Проверка (сборка, аудит, тесты)
 3. git add -A
-4. git commit -m <span class="hljs-string">&quot;Что и зачем&quot;</span>
+4. git commit -m &quot;Что и зачем&quot;
 5. git push origin main
 </code></pre>
 <p>Шаг 5 — не формальность. Следующая сессия может быть на другой машине и без твоего рабочего каталога. Единственное место, где состояние гарантированно есть, — remote.</p>
@@ -41906,8 +41981,8 @@ git diff --<span class="hljs-built_in">stat</span> main
 <td style="text-align:left">штраф по ст. 14.5 КоАП</td>
 </tr>
 <tr>
-<td style="text-align:left">по каждому договору: Σ неоплаченных УПД = сальдо Дт 60</td>
-<td style="text-align:left">расхождение дебиторки и фактов</td>
+<td style="text-align:left">по каждому договору: Σ неоплаченных УПД = сальдо Кт 60</td>
+<td style="text-align:left">расхождение кредиторки и фактов</td>
 <td style="text-align:left">спор с контрагентом, претензия</td>
 </tr>
 <tr>
@@ -42431,7 +42506,7 @@ git diff --<span class="hljs-built_in">stat</span> main
   <span class="hljs-keyword">return</span> sign * (<span class="hljs-title class_">BigInt</span>(abs) * <span class="hljs-number">100n</span> + <span class="hljs-title class_">BigInt</span>(digits));
 };
 </code></pre>
-<p><strong>Идентификаторы.</strong> ИНН — строка, а не число: 12 значащих цифр, а JS <code>Number</code> хранит 15–16 значащих цифр и потеряет точность на длинных значениях. Плюс проверка контрольного разряда ИНН отсекает опечатки раньше, чем они попадут в сверку.</p>
+<p><strong>Идентификаторы.</strong> ИНН — строка, а не число: 12 цифр в JS <code>Number</code> помещаются (2^53 ≈ 9·10^15), но ведущие нули теряются, арифметика над идентификатором бессмысленна, а проверка контрольного разряда ИНН отсекает опечатки раньше, чем они попадут в сверку.</p>
 <p><strong>Даты.</strong> Год, месяц, день — компоненты, а не одна строка. Разбор «12.10.2026» без указания формата путает 2 октября и 12 октября; обе даты встречаются в реальных выписках.</p>
 <p><strong>Названия.</strong> Сравнение названий контрагентов по строке не работает: «ООО Ромашка», «Общество с ограниченной ответственностью Ромашка», «Ромашка» — один контрагент. Ключ — ИНН плюс КПП для обособленных подразделений. Название используется только для показа и как последний резерв.</p>
 <p><strong>Назначение платежа.</strong> Свободный текст. Здесь уместна модель — извлечение реквизитов из текста, но с явным правилом: извлечённое значение — гипотеза, а не факт, и оно требует подтверждения совпадением суммы и даты.</p>
@@ -42467,7 +42542,7 @@ git diff --<span class="hljs-built_in">stat</span> main
 <li>[ ] Формат внешнего источника протекает в правила сверки — добавление банка становится ревью кодовой базы</li>
 <li>[ ] Идемпотентность по номеру строки — повторная выгрузка даёт ложные двойные расхождения</li>
 <li>[ ] <code>parseFloat</code> над суммой из выписки — тихая потеря копеек или потеря разряда</li>
-<li>[ ] ИНН хранится как число — потеря точности на 12-значном идентификаторе</li>
+<li>[ ] ИНН хранится как число — теряются ведущие нули и ломается проверка контрольного разряда</li>
 <li>[ ] Сверка без модели задержки источника — ложные срабатывания отключаются пользователем</li>
 <li>[ ] Пустой отчёт неотличим от невыполненной сверки — «всё хорошо» при непроверенном источнике</li>
 <li>[ ] Результат не хранит версию правила — через месяц нельзя объяснить сигнал</li>
@@ -43043,7 +43118,7 @@ Pre-processing шаг: определение ориентации докуме�
 <p><strong>API-контракт</strong> (<a href="#module-51">Модуль 51</a>)
 Стабильный интерфейс между независимыми системами: ресурсы, коды ошибок, форматы, версия. Поля только добавляются; семантические изменения требуют новой версии. Contract-first: OpenAPI-спецификация — единственный source of truth, контрактные тесты в CI. Для 1С-потребителя — плоский JSON, ISO 8601, идемпотентные POST.</p>
 <p><strong>API key</strong> (<a href="#module-51">Модуль 51</a>)
-Длинная случайная строка (≥ 32 байта) для аутентификации сервис-потребителей (1С, cron). Передаётся в <code>Authorization: Bearer &lt;key&gt;</code>. Для сервис-интеграций предпочтительнее JWT: нет refresh-цикла; ротация парой активных ключей; ключи не логируются.</p>
+Длинная случайная строка (≥ 32 байта) для аутентификации сервис-потребителей (1С, cron). Передаётся в <code>Authorization: Bearer &lt;key&gt;</code>. Для сервис-интеграций предпочтительнее API-ключи: нет refresh-цикла; ротация парой активных ключей; ключи не логируются. JWT — для интерактивных пользователей.</p>
 <h2 id="g-b" tabindex="-1">B</h2>
 <p><strong>Bulkhead</strong> (<a href="#module-52">Модуль 52</a>)
 Изоляция ресурсов между потребителями: отдельные пулы слотов (семафоры) на сегмент — перегрузка одного сегмента (парсер, 1С-выгрузка) не истощает слоты другого (UI). Слот занят на время выполнения; ожидание слота — с таймаутом. Дополняет rate limit, не заменяет его.</p>
@@ -43463,7 +43538,7 @@ PDF где страницы — растровые изображения без
 <p><strong>Inference Backend</strong> (<a href="#module-08">Модуль 08</a>)
 Программный стек, выполняющий forward pass модели: llama.cpp, vLLM, ExLlamaV2, MLC LLM. LM Studio и Ollama — надстройки над llama.cpp (преимущественно). Поведение модели на одном backend не гарантирует идентичное поведение на другом — различается применение chat template, обработка параметров, KV-cache стратегия.</p>
 <p><strong>INP (Interaction to Next Paint)</strong> (<a href="#module-28">Модуль 28</a>, <a href="#module-39">Модуль 39</a>)
-Core Web Vital с марта 2024 (заменил FID): время от user interaction до следующего paint. Порог «хорошо»: ≤ 200ms. Измеряет worst-case interaction за сессию (75-я перцентиль). Три компонента: input delay + processing time + presentation delay.</p>
+Core Web Vital с марта 2024 (заменил FID): время от user interaction до следующего paint. Порог «хорошо»: ≤ 200ms. Внутри визита измеряется худшее взаимодействие (98-я перцентиль; 75-я перцентиль — это агрегация CrUX по визитам). Три компонента: input delay + processing time + presentation delay.</p>
 <p><strong>Instruction Following</strong> (<a href="#module-06">Модуль 06</a>)
 Способность модели выполнять инструкции из system prompt. Определяется качеством RLHF/RLAIF при обучении. Модели со слабым instruction following игнорируют ограничения при длинных промптах или при конфликте system/user инструкций.</p>
 <p><strong>Instruction tuning</strong> (<a href="#module-13">Модуль 13</a>)
@@ -43506,7 +43581,7 @@ Web API: асинхронное наблюдение за пересечение
 <p><strong>JSON-LD</strong> (<a href="#module-27">Модуль 27</a>)
 Формат structured data для поисковиков. <code>&lt;script type=&quot;application/ld+json&quot;&gt;</code> в head. <a href="http://Schema.org">Schema.org</a> типы: Article, Product, BreadcrumbList, FAQPage. Влияет на rich snippets в результатах поиска.</p>
 <p><strong>JSON-LD (JSON for Linked Data)</strong> (<a href="#module-30">Модуль 30</a>)
-Формат structured data: JSON расширенный механизмом <code>@context</code> для связывания данных с онтологиями. Предпочтительный формат Google. Единственный формат разрешённый в <code>&lt;body&gt;</code> (у остальных только <code>&lt;head&gt;</code>).</p>
+Формат structured data: JSON расширенный механизмом <code>@context</code> для связывания данных с онтологиями. Предпочтительный формат Google. JSON-LD допустим и в <code>&lt;head&gt;</code>, и в <code>&lt;body&gt;</code>; Microdata и RDFa тоже поддерживаются Google и обычно живут в разметке страницы.</p>
 <h2 id="g-k" tabindex="-1">K</h2>
 <p><strong>Kill criteria</strong> (<a href="#module-54">Модуль 54</a>)
 Записанные условия, при которых решение перестаёт быть верным: не «что будет, если сломается», а «что должно произойти, чтобы это решение перестало работать». Применяется к стратегии деплоя, инструменту миграций и способу интеграции.</p>
@@ -43548,7 +43623,7 @@ Resize изображения с сохранением aspect ratio и доба
 <p><strong>LLM-as-Judge</strong> (<a href="#module-09">Модуль 09</a>)
 Паттерн evaluation: отдельная LLM оценивает качество вывода основной модели. Три схемы: absolute scoring, pairwise comparison, reference-based scoring. Требует калибровки против human labels перед использованием в CI/CD.</p>
 <p><strong>LoAF (Long Animation Frame)</strong> (<a href="#module-39">Модуль 39</a>)
-Performance API entry type (Baseline 2024): событие когда rendering frame занял &gt; 50ms. Содержит <code>scripts[]</code> с <code>sourceURL</code>, <code>invokerType</code>, <code>sourceFunctionName</code>. Заменил Long Tasks API для INP диагностики.</p>
+Performance API entry type (Chromium-only, не Baseline): событие когда rendering frame занял &gt; 50ms. Содержит <code>scripts[]</code> с <code>sourceURL</code>, <code>invokerType</code>, <code>sourceFunctionName</code>. Заменил Long Tasks API для INP диагностики.</p>
 <p><strong>Logit Bias</strong> (Модули 06–07)
 Прямое добавление значений к логитам конкретных токенов перед softmax. Положительное значение — увеличивает вероятность токена, отрицательное — снижает. <code>-100</code> физически запрещает токен. Используется в JSON mode, для фильтрации нежелательного вывода, управления форматом. В большинстве API: <code>{&quot;token_id&quot;: bias_value}</code>.</p>
 <p><strong>Long Task</strong> (<a href="#module-28">Модуль 28</a>)
@@ -43720,7 +43795,7 @@ PHP Framework Interop Group — организация, разрабатываю
 <p><strong>Pool (Vitest)</strong> (<a href="#module-21">Модуль 21</a>)
 Стратегия изоляции тест-файлов. <code>threads</code> (default 4.x) — Worker Threads, быстро, изолированы. <code>forks</code> — child processes, медленнее, полная изоляция памяти. <code>vmForks</code> — VM context, для legacy кода с глобальным состоянием. Параллельный запуск выявляет temporal coupling, скрытый в Jest.</p>
 <p><strong>POUR</strong> (<a href="#module-32">Модуль 32</a>)
-Четыре принципа WCAG: Perceivable (воспринимаемый), Operable (управляемый), Understandable (понятный), Robust (надёжный). Организационный framework для 87 success criteria.</p>
+Четыре принципа WCAG: Perceivable (воспринимаемый), Operable (управляемый), Understandable (понятный), Robust (надёжный). Организационный framework для 86 действующих success criteria.</p>
 <p><strong>prefetch</strong> (<a href="#module-34">Модуль 34</a>)
 <code>&lt;link rel=&quot;prefetch&quot;&gt;</code>: низкоприоритетная загрузка ресурса в idle time для следующей навигации. Не блокирует текущую страницу. В React Router — <code>prefetch=&quot;intent&quot;</code> триггерится на hover/focus.</p>
 <p><strong>Prefill Phase</strong> (<a href="#module-08">Модуль 08</a>)
@@ -44113,7 +44188,7 @@ Production inference сервер с PagedAttention — эффективное �
 <p><strong>WASM linear memory</strong> (<a href="#module-16">Модуль 16</a>)
 Непрерывный буфер памяти выделяемый WASM модулю. Не управляется JavaScript GC. Размер может расти динамически. PDFium аллоцирует документы и bitmap в WASM linear memory. Утечки в WASM heap не отображаются в стандартных Node.js heap метриках.</p>
 <p><strong>WCAG (Web Content Accessibility Guidelines)</strong> (<a href="#module-32">Модуль 32</a>)
-W3C стандарт web accessibility. WCAG 2.2 (октябрь 2023) — текущий baseline. 87 success criteria, три уровня: A, AA, AAA. Level AA — legal compliance target (EAA, ADA, Section 508).</p>
+W3C стандарт web accessibility. WCAG 2.2 (октябрь 2023) — текущий baseline. 86 действующих success criteria (78 из 2.1 + 9 новых − удалённый 4.1.1 Parsing), три уровня: A, AA, AAA. Level AA — legal compliance target (EAA, ADA, Section 508).</p>
 <p><strong>WeakReference / WeakMap</strong> (<a href="#module-03">Модуль 03</a>)
 Ссылки, не препятствующие сборке мусора. <code>WeakMap</code> (PHP 8.0) позволяет хранить данные, привязанные к объектам, без утечек памяти — когда объект уничтожается, запись в WeakMap исчезает. Полезно для кэшей в долгоживущих процессах.</p>
 <p><strong>WebP</strong> (<a href="#module-35">Модуль 35</a>)
@@ -44165,7 +44240,7 @@ XML-формат метаданных встроенный в PDF как stream.
 <p><strong>Ключ операции у банка</strong> (<a href="#module-57">Модуль 57</a>)
 Идентификатор, позволяющий отличить ту же самую операцию от новой при повторной выгрузке выписки.</p>
 <p><strong>Ключевая ставка</strong> (<a href="#module-58">Модуль 58</a>)
-Параметр, из которого считаются пени по ст. 75 НК РФ: 1/300 ставки за каждый день просрочки. Ставка меняется, поэтому пени считаются на дату расчёта, а не фиксируются константой.</p>
+Параметр, из которого считаются пени по ст. 75 НК РФ. Для организаций с 2025 года: дни 1–30 — 1/300 ставки, 31–90 — 1/150, с 91-го — 1/300; для физлиц и ИП — 1/300 за весь период. Ставка меняется, поэтому пени считаются на дату расчёта, а не фиксируются константой.</p>
 <p><strong>Контроль, а не учёт</strong> (<a href="#module-58">Модуль 58</a>)
 Позиция продукта: система указывает на расхождение и формулирует вопрос, но никогда не называет правильную сумму и не формирует проводку. Ограничение удерживает ответственность за цифры на бухгалтере.</p>
 <p><strong>Контрольный разряд ИНН</strong> (<a href="#module-57">Модуль 57</a>)
@@ -44191,7 +44266,7 @@ XML-формат метаданных встроенный в PDF как stream.
 <p><strong>Приёмка результата</strong> (<a href="#module-55">Модуль 55</a>)
 Проверка выполненной работы по фиксированному порядку: состояние в git → команды проверки → объём диффа → отчёт. Отчёт без <code>git diff</code> пропускает и недоделанное, и лишнее: отчёт описывает намерение, дифф показывает реальность.</p>
 <p><strong>Пени</strong> (<a href="#module-58">Модуль 58</a>)
-Денежная сумма за просрочку: 1/300 ключевой ставки за каждый день. Основной «тихий» расход, который растёт ежедневно и который пользователь замечает по отчёту, а не по факту.</p>
+Денежная сумма за просрочку по ст. 75 НК РФ: 1/300 ключевой ставки за каждый день для физлиц и ИП; для организаций — 1/300 в первые 30 дней, 1/150 с 31-го по 90-й и 1/300 с 91-го. Основной «тихий» расход, который растёт ежедневно и который пользователь замечает по отчёту, а не по факту.</p>
 <p><strong>Первичка</strong> (<a href="#module-56">Модуль 56</a>)
 Совокупность первичных учётных документов. Часть принадлежит контрагентам и государственным системам, поэтому проверить можно только то, что реально получено.</p>
 <p><strong>Порог приостановления операций</strong> (<a href="#module-58">Модуль 58</a>)
@@ -45702,7 +45777,7 @@ XML-формат метаданных встроенный в PDF как stream.
 </thead>
 <tbody>
 <tr>
-<td><strong>OpenAPI 3.1 (spec)</strong></td>
+<td><strong>OpenAPI 3.2 (spec)</strong></td>
 <td>Внешний контракт, контрактные тесты</td>
 <td>Внутренний монорепо-сервис</td>
 <td>51</td>

@@ -830,7 +830,8 @@ def measure_inference(prompt: str, model: str) -> dict:
 # LM Studio: Settings → Runtime → Flash Attention
 
 # ✅ Flash Attention даёт:
-# - Снижение VRAM на KV-cache ~20-30% (зависит от n_ctx)
+# - Меньше трафика HBM: не материализует N×N матрицу attention (размер KV-cache не меняет —
+#   его уменьшают GQA/MLA и квантизация кэша)
 # - Ускорение prefill на длинных контекстах
 
 # ❌ Flash Attention ограничения:

@@ -524,11 +524,10 @@ Worker Thread 2 (отдельный Event Loop)
 worker.postMessage({ buffer: largeData });
 
 // Zero-copy передача — право собственности ПЕРЕДАЁТСЯ (быстро)
-// После transfer largeBuffer в главном потоке становится пустым
-worker.postMessage(
-  { buffer: largeBuffer },
-  [largeBuffer]  // transferList — список объектов для передачи
-);
+// В transferList идут ArrayBuffer; для Buffer/TypedArray — их .buffer
+const buffer = new ArrayBuffer(64 * 1024 * 1024);
+worker.postMessage({ buffer }, [buffer]);
+// После transfer buffer в главном потоке становится пустым (byteLength = 0)
 ```
 
 **`structuredClone()` — стандартный способ глубокого копирования:**
@@ -842,7 +841,9 @@ async function shutdown(signal) {
 
   console.log(`Получен ${signal}, завершаем...`);
 
-  server.close();
+  // Дожидаемся закрытия сервера: новые соединения не принимаются,
+  // in-flight запросы дорабатывают до конца
+  await new Promise((resolve) => server.close(resolve));
   await processingQueue.drain();
   await database.close();
   await state.save();

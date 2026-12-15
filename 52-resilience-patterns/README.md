@@ -144,24 +144,33 @@ function retryDelay(attempt: number): number {
 }
 
 const retryable = (status: number) =>
-  status === 408 || status === 429 || status >= 500;
+  status === 408 || status === 429 ||
+  status === 500 || status === 502 || status === 503 || status === 504;
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 async function callWithRetry(fn: () => Promise<Response>, maxAttempts = 4) {
   for (let attempt = 0; ; attempt++) {
-    const resp = await fn();
-    if (resp.status < 500 && resp.status !== 408 && resp.status !== 429) return resp;
-    if (attempt >= maxAttempts - 1) return resp;
-    if (resp.status === 429) {
-      const after = Number(resp.headers.get('retry-after'));
-      await sleep(Number.isFinite(after) ? after * 1000 : retryDelay(attempt));
-    } else {
+    try {
+      const resp = await fn();
+      if (!retryable(resp.status) || attempt >= maxAttempts - 1) return resp;
+      if (resp.status === 429) {
+        const header = resp.headers.get('retry-after');
+        const after = header === null ? NaN : Number(header);
+        await sleep(Number.isFinite(after) ? after * 1000 : retryDelay(attempt));
+      } else {
+        await sleep(retryDelay(attempt));
+      }
+    } catch (err) {
+      // сетевой обрыв — тоже retry, пока есть попытки
+      if (attempt >= maxAttempts - 1) throw err;
       await sleep(retryDelay(attempt));
     }
   }
 }
 ```
 
-**Retry-бюджет:** не «сколько попыток», а «сколько суммарного времени и запросов мы готовы потратить». `maxAttempts × maxDelay` — бюджет; для AI-пайплайнов с лимитами (модуль 11) бюджет критичен: 5 попыток × 10 секунд — полминуты на одну задачу.
+**Retry-бюджет:** не «сколько попыток», а «сколько суммарного времени и запросов мы готовы потратить». `maxAttempts × maxDelay` — верхняя оценка бюджета; для AI-пайплайнов с лимитами (модуль 11) бюджет критичен: 5 попыток × 10 секунд — до 50 секунд на одну задачу.
 
 ### Retry Storm — почему каскад ретраев убивает систему
 
@@ -655,7 +664,7 @@ Retry без координации — не resilience, а **мультипли
 ## Чеклист архитектора
 
 ### Таймауты
-- [ ] Таймаут на соединение, вызов, общий бюджет (клиентский ≤ серверного)
+- [ ] Таймаут на соединение, вызов, общий бюджет (серверный ≤ клиентского)
 - [ ] Deadline распространяется через context/AbortSignal на все вызовы
 - [ ] Фоновые задачи отделены от таймаутов ожидания (очередь)
 

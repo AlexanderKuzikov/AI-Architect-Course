@@ -140,15 +140,23 @@ type BrowserAction =
 ```typescript
 function validateBrowserAction(
   action: BrowserAction,
-  policy: { allowedOrigins: string[] }
+  policy: { allowedOrigins: string[] },
+  currentUrl: URL
 ): { allowed: boolean; reason?: string } {
+  // Любое действие — только пока страница на разрешённом origin:
+  // клик по ссылке/редирект может увести на чужой домен, и следующий шаг уже опасен
+  if (!policy.allowedOrigins.includes(currentUrl.origin)) {
+    return { allowed: false, reason: `Current origin ${currentUrl.origin} not allowed` };
+  }
   if (action.type === 'goto') {
     const url = new URL(action.url);
     if (!policy.allowedOrigins.includes(url.origin)) {
       return { allowed: false, reason: `Origin ${url.origin} not allowed` };
     }
   }
-  if (action.type === 'click' && action.selector.includes('pay')) {
+  // Демо-эвристика: в проде платёжные действия блокируются по URL/намерению
+  // и требуют человеческого approval, а не по подстроке в селекторе
+  if (action.type === 'click' && /(pay|checkout|payment)/i.test(action.selector)) {
     return { allowed: false, reason: 'Payment selectors blocked' };
   }
   return { allowed: true };

@@ -222,3 +222,45 @@
 - Модули 56–58 (нормы НК РФ) в декабрьскую сверку не входили.
 - LM Studio 0.4.31 взят из changelog вендора; сайт в момент сверки не открывался, независимо подтвердить не удалось.
 - Транзакционная постановка pg-boss показана контрактом (`new PgBoss({ db })`), конкретный адаптер БД не выбран — исполняемого сниппета нет.
+
+## 2026-12-15 — ревизия проекта: исправлено и что осталось
+
+**Метод:** шесть параллельных обзоров на DeepSeek V4.1 Flash 1214: четыре зоны модулей (01–15, 16–30, 31–45, 46–58 + корень), фактчек утверждений, аудит кода-примеров (1373 блока). Баш/Go-блоки проверены отдельно через Git Bash и gofmt: синтаксических ошибок нет, два срабатывания — не код (pprof-сессия и markdown-список).
+
+**Исправлено (декабрь, 2026-12-15):**
+- 17: вложенные ``` в TS-блоке; `!//.test`; конвертеры дат Excel (сдвиг на сутки).
+- 19: `parseDurationMs("500ms")`; `req.on('close')` → `res.on('close')`; p-retry `onFailedAttempt`; `fetchCase` без `.json()`.
+- 24: `npm ci --omit=dev` в build-stage; `tini` не установлен; комментарии после `\` в bash; SIGTERM/tini.
+- 25: `npm ci` на cache-hit; отсутствие checkout в matrix/prepare; счётчик 58.
+- 26: `Resource` → `resourceFromAttributes`; синхронность `console.log`/pino.
+- 41: `inputSchema` Zod; `registerResource` (4 аргумента); `callTool` (params-объект); idempotencyKey в arguments.
+- 01: graceful shutdown с await `server.close`; transferList — `ArrayBuffer`.
+- 02: `firstItem` возвращает элемент.
+- 03: pipe-синтаксис PHP 8.5 (проверено php -l); `tryFrom` null; `glob('**')`.
+- 05: `break` в select → return; pprof-блок помечен text.
+- 06: thinking-токены тарифицируются; streaming structured output возможен.
+- 07: рекурсивные схемы в GBNF/OpenAI; 08: FlashAttention не уменьшает KV-cache.
+- 16: `--max-old-space-size` не лечит WASM OOM.
+- 20: getOrSet не атомарен; lock с токеном и Lua-освобождением; early refresh от доли TTL.
+- 22: workerData vs parentPort.
+- 23: неверный `rejRes` в fallback; `storeClient` у лимитеров.
+- 27, 30: экранирование JSON-LD от `</script>`.
+- 28: определение TBT в глоссарии; 34: пороги lazy и `visibility:hidden`; 37: 4 мс-пол setTimeout.
+- 44: капча — решатель остаётся, добавлено предупреждение о риске; валидатор действий проверяет origin на каждом шаге.
+- 45: `filterTemporal` не выбрасывает `supersededBy` для as-of запроса.
+- 47: named arguments в TS; 48: предупреждение о вшитом ключе; 49: `NOT NULL DEFAULT` и GIN-раздел; 50: key rotation предупреждение, базы сравнения и бюджет кейса; 52: `callWithRetry`, «полминуты», инверсия «серверный ≤ клиентского»; 53: зарезервированное `case`; 54: порядок DROP TRIGGER/FUNCTION, валидный YAML; 56: Кт 60; 57: ИНН как строка.
+- Корень: GLOSSARY — 86 критериев WCAG, INP 98-й перцентиль, LoAF не Baseline, JSON-LD в body, API-ключи vs JWT, пени по ст. 75; `Prompt.md` — 58 модулей; `README.md` — статус и ссылка на course.html; OpenAPI 3.2 в 51 и TOOLS_COMPARISON; `Deprecation`/`Sunset` по RFC 9745/8594.
+
+**Осталось (не исправлено, приоритет сверху):**
+- `49`/`54`: формулировки про `SET NOT NULL` («не блокирует»); `54:483` — `DEFAULT 'false'` и «старый код упадёт»; `54:257` — enum-значение названо ужесточением.
+- `20`: write-behind теряет `dirty` до записи; optimistic locking — неатомарный GET+SET; `retryStrategy: null` навсегда выключает reconnect.
+- `23`: Lua «sliding window» на деле fixed window; sliding log неатомарен; брутфорс-лимитер только по username.
+- `38`: `registerRoute` без метода (POST-маршруты не работают); `injectManifest`; `rsync --delete` и старые ассеты; `SWR` после окна.
+- `33`/`39`: формулы TLS/TTFB, sampling и `s.name`, CLS без session window, RUM-payload.
+- `31`/`32`/`36`: специфичность media query, `container-type: style`, `px` при zoom, 300ms iOS; `role=presentation`, axe `heading-order` с `withTags`; Fox/слои/FOIT.
+- `40`: пороги score в таблице против конфига, gate на width/height, `//` в bundlemon.config.json.
+- `42`: гонка check-then-insert; `capabilities` AgentCard; `43`/`45`: Cypher-запрос и answer relevance.
+- `55`: «course.html не в git» против AGENTS; кейс о проверке версий в аудите (её нет); `55:228` vs `525`.
+- `56`–`58`: ст. 120/122, ст. 164 п. 3/4, ст. 101 п. 1.1, `effectiveFrom` у 20-дневного порога — нужна сверка с действующей редакцией НК.
+- Корень: `ARCHITECTURE_LANDSCAPE.md` — дубли узлов mermaid `G2`/`D3`; `TOOLS_COMPARISON.md:26` — axios 1.14.0; `README.md` — дубли списка; `Prompt.md` — ручное «Содержание» и ссылка на модели.
+- `44`: `launchPersistentContext` не удаляет профиль; `{force:true}` не pierce shadow DOM.

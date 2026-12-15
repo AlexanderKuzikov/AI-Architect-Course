@@ -632,7 +632,7 @@ Google проверяет соответствие: разметка с ratingVa
 > 1. BreadcrumbList с позициями Home → Blog → {post.title}. URL из `Astro.site`.
 > 2. BlogPosting: headline (post.data.title), image (post.data.cover), datePublished/dateModified (ISO 8601 с timezone), author[@type Person, @id, name, url], publisher[@id "/#organization" без дублирования полного объекта].
 > @id для Article: `${siteUrl}${post.url}#article`. @id для Person: `${siteUrl}/authors/${author.slug}#person`.
-> `<script type="application/ld+json" set:html={JSON.stringify(schema)} />`
+> `<script type="application/ld+json" set:html={JSON.stringify(schema).replace(/</g, '\\u003c')} />`
 > Организация определена один раз в BaseLayout.»
 
 Формула: BreadcrumbList + BlogPosting (ISO-даты, @id-граф, publisher по @id без дублей) + set:html + Organization в базовом шаблоне.

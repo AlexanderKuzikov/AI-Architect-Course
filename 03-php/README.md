@@ -390,10 +390,11 @@ $result = array_filter(
 );
 
 // PHP 8.5 pipe operator — читается слева направо
+// Closure в правой части берём в скобки: pipe передаёт значение единственным аргументом
 $result = $data
   |> array_values(...)
-  |> array_map(fn($x) => $x * 2, ...)
-  |> array_filter(fn($x) => $x > 10, ...);
+  |> (fn(array $xs) => array_map(fn($x) => $x * 2, $xs))
+  |> (fn(array $xs) => array_filter($xs, fn($x) => $x > 10));
 ```
 
 **Для WebForge build pipeline** это прямое архитектурное улучшение —  
@@ -466,7 +467,7 @@ enum DocumentStatus: string {
 
 $status = DocumentStatus::from('pending');
 $status = DocumentStatus::tryFrom('unknown'); // null если не найдено
-echo $status->label(); // 'Ожидает'
+echo $status?->label() ?? 'Неизвестный статус';
 ```
 
 ### Fibers (PHP 8.1+)
@@ -1031,13 +1032,19 @@ $html = ob_get_clean();
 ### glob() и большие директории
 
 ```php
-// glob() загружает ВСЕ совпадения в память сразу
-$files = glob('content/**/*.json'); // тысячи файлов — всё в RAM
+// glob() загружает ВСЕ совпадения в память сразу.
+// Важно: ** в PHP glob() не поддерживается — только один уровень.
+$files = glob('content/*.json'); // тысячи файлов — всё в RAM
 
-// DirectoryIterator — ленивый, по одному файлу
+// Для вложенных каталогов — ленивый обход по одному файлу
 $iterator = new \RecursiveIteratorIterator(
-  new \RecursiveDirectoryIterator('content/')
+  new \RecursiveDirectoryIterator('content/', \FilesystemIterator::SKIP_DOTS)
 );
+foreach ($iterator as $file) {
+  if ($file->isFile() && $file->getExtension() === 'json') {
+    // обрабатываем по одному файлу, не держа всё в памяти
+  }
+}
 ```
 
 ### JSON и кодировка — критично для кириллицы

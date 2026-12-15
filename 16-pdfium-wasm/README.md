@@ -965,7 +965,7 @@ async function processLargeDocumentInChunks(
 
 ### Граничные случаи — где ломается
 
-**WASM linear memory exhausted.** При обработке очень большого PDF (>100MB) или нескольких параллельных документов — WASM heap может исчерпаться. Симптом: `RuntimeError: memory access out of bounds`. Решение: уменьшить параллелизм, увеличить `--max-old-space-size`.
+**WASM linear memory exhausted.** При обработке очень большого PDF (>100MB) или нескольких параллельных документов — WASM heap может исчерпаться. Симптом: `RuntimeError: memory access out of bounds`. Решение: уменьшить параллелизм и число страниц в работе, вызывать `destroy()` после документа; `--max-old-space-size` здесь не поможет — это лимит JS heap V8, а не линейной памяти WASM.
 
 **Sharp + RGBA channels mismatch.** PDFium отдаёт 4 канала (RGBA). Sharp ожидает явно `channels: 4`. Если передать raw bitmap без указания каналов — Sharp неправильно интерпретирует данные.
 

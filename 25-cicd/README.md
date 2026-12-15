@@ -157,7 +157,7 @@ Cache key формируется автоматически из `package-lock.j
 Для случаев сложнее чем npm:
 
 ```yaml
-- name: Cache node_modules
+- name: Cache npm downloads
   uses: actions/cache@v6
   id: npm-cache
   with:
@@ -166,8 +166,9 @@ Cache key формируется автоматически из `package-lock.j
     restore-keys: |
       ${{ runner.os }}-node-
 
+# Кэш ~/.npm ускоряет скачивание, но не заменяет установку:
+# node_modules на раннере может отсутствовать, поэтому npm ci выполняется всегда.
 - run: npm ci
-  if: steps.npm-cache.outputs.cache-hit != 'true'
 ```
 
 **restore-keys** — fallback ключи по префиксу. При отсутствии точного совпадения восстановит ближайший по ключу.
@@ -293,6 +294,7 @@ jobs:
       fail-fast: false    # не отменять другие при failure одного
     runs-on: ${{ matrix.os }}
     steps:
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node-version }}
@@ -312,6 +314,7 @@ jobs:
       version: ${{ steps.version.outputs.version }}
       should-deploy: ${{ steps.check.outputs.deploy }}
     steps:
+      - uses: actions/checkout@v7
       - id: version
         run: echo "version=$(node -p "require('./package.json').version")" >> $GITHUB_OUTPUT
       - id: check
