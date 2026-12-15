@@ -143,7 +143,7 @@ European Accessibility Act (EAA): применяется с 28 июня 2025
     Перейти к основному содержимому
   </a>
 
-  <header role="banner">           <!-- одна шапка на странице -->
+  <header>                         <!-- одна шапка на странице -->
     <nav aria-label="Основная навигация">
       <ul>
         <li><a href="/" aria-current="page">Главная</a></li>
@@ -167,7 +167,7 @@ European Accessibility Act (EAA): применяется с 28 июня 2025
     </aside>
   </main>
 
-  <footer role="contentinfo">      <!-- одна нижняя часть -->
+  <footer>                         <!-- одна нижняя часть -->
     ...
   </footer>
 </body>
@@ -244,17 +244,13 @@ European Accessibility Act (EAA): применяется с 28 июня 2025
 </button>
 <ul id="dropdown-menu" hidden>...</ul>
 
-<!-- aria-live: динамический контент для screen reader -->
-<div
-  aria-live="polite"      <!-- объявить когда screen reader свободен -->
-  aria-atomic="true"      <!-- объявить весь регион, не только изменения -->
-  role="status"
->
+<!-- aria-live: динамический контент для screen reader. Комментарии — вне тега -->
+<div aria-live="polite" aria-atomic="true">
   <!-- Контент обновится → screen reader объявит -->
 </div>
 
-<!-- aria-live="assertive" — только для критичных ошибок: -->
-<div aria-live="assertive" role="alert">
+<!-- Критичные ошибки: role="alert" уже задаёт assertive и atomic -->
+<div role="alert">
   Сессия истекает через 2 минуты
 </div>
 ```
@@ -300,7 +296,7 @@ function openDialog(dialog: HTMLDialogElement, triggerEl: HTMLElement) {
 
 **`aria-hidden` на видимом контенте**: `aria-hidden="true"` скрывает элемент и всех его потомков от screen reader. Если использовать на контейнере с интерактивным элементом — keyboard-navigable контент, который screen reader не может достичь.
 
-**`role="presentation"` vs `aria-hidden`**: `role="presentation"` убирает semantic роль, но элемент остаётся видимым для AT. `aria-hidden` убирает элемент полностью. Для декоративных изображений: `<img alt="">` (не `aria-hidden`).
+**`role="presentation"` vs `aria-hidden`**: `presentation` снимает роль (у декоративного `<img>` alt игнорируется, у контейнера остаются дети), `aria-hidden` скрывает элемент со всем поддеревом. Для декоративных изображений: `<img alt="">`.
 
 **`aria-live` flooding**: изменение содержимого `aria-live` региона каждые 500ms → screen reader объявляет бесконечно. Буферизировать обновления.
 
@@ -502,7 +498,7 @@ test.describe('Accessibility', () => {
     await page.goto('/')
 
     const results = await new AxeBuilder({ page })
-      .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'])
       .analyze()
 
     // Прикрепить детали к отчёту Playwright
@@ -518,7 +514,7 @@ test.describe('Accessibility', () => {
     await page.goto('/blog')
 
     const results = await new AxeBuilder({ page })
-      .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'])
       .exclude('#third-party-widget')  // исключить сторонние виджеты
       .analyze()
 
@@ -575,7 +571,7 @@ jobs:
 
 ### Граничные случаи — где ломается
 
-**axe-core ложные отрицательные**: `aria-label="Кнопка"` на кнопке с текстом "Кнопка" — axe не пожалуется. Но ARIA label должен включать видимый текст (WCAG 2.5.3). Ручная проверка обязательна.
+**axe-core ложные отрицательные**: `aria-label="Закрыть"` на кнопке с видимым текстом «Удалить» — axe не пожалуется. Но ARIA label должен включать видимый текст (WCAG 2.5.3). Ручная проверка обязательна.
 
 **Dynamic content и axe timing**: `axe.run()` в момент когда dynamic content ещё не загружен даст другой результат. В тестах — ждать загрузки контента перед анализом.
 

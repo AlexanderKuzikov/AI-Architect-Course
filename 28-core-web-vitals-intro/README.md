@@ -234,17 +234,18 @@ function handleFilter(query: string) {
   setItems(filtered)
 }
 
-// ✅ startTransition — пометить update как non-urgent
-import { startTransition, useState } from 'react'
-
+// ✅ Тяжёлую работу уносим из обработчика через useDeferredValue:
+// startTransition пометил бы только setItems, а expensiveFilter всё равно
+// выполнился бы синхронно и заблокировал ввод
 function handleFilter(query: string) {
   setQuery(query)  // urgent — немедленно обновить input
-
-  startTransition(() => {
-    const filtered = expensiveFilter(largeList, query)
-    setItems(filtered)  // deferred — может быть прерван
-  })
 }
+
+const deferredQuery = useDeferredValue(query)
+const filtered = useMemo(
+  () => expensiveFilter(largeList, deferredQuery),
+  [largeList, deferredQuery],
+)
 
 // ✅ useDeferredValue — для дорогих re-renders
 function SearchResults({ query }: { query: string }) {
@@ -493,8 +494,9 @@ jobs:
           temporaryPublicStorage: true
 ```
 
+Файл `budget.json` — строгий JSON без комментариев; пороги score задаются assertions в `lighthouserc`, а не в budget-файле:
+
 ```json
-// lighthouse-budget.json — performance gates
 [
   {
     "path": "/*",
@@ -502,13 +504,9 @@ jobs:
       { "metric": "largest-contentful-paint", "budget": 2500 },
       { "metric": "total-blocking-time", "budget": 200 }
     ],
-    "sizes": [
+    "resourceSizes": [
       { "resourceType": "script", "budget": 300 },
       { "resourceType": "image", "budget": 500 }
-    ],
-    "scores": [
-      { "category": "performance", "minScore": 85 },
-      { "category": "accessibility", "minScore": 90 }
     ]
   }
 ]

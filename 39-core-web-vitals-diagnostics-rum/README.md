@@ -317,7 +317,7 @@ async function updateDOM(items: Item[]) {
     fragment.appendChild(renderItem(items[i]))
 
     if (i % 50 === 0) {
-      await scheduler.yield()  // Отдать управление после каждых 50 элементов
+      await (globalThis.scheduler?.yield?.() ?? new Promise(r => setTimeout(r, 0)))  // после каждых 50 элементов
     }
   }
 
@@ -372,13 +372,14 @@ button.addEventListener('click', () => {
 
 ```
 Layout shift = неожиданное смещение visible элемента
-CLS = сумма weighted impact fractions за сессию
+CLS = Максимум суммы shift score в session window (gap < 1s, max 5s)
+Учитываются только shift entries без hadRecentInput (ввод за последние 500 мс)
 
 impact fraction = затронутая area / viewport area
 distance fraction = максимальное смещение / viewport dimension
 shift score = impact fraction × distance fraction
 
-CLS = sum всех shift score (кроме вызванных user interaction)
+
 ```
 
 ### Топ причин CLS и фиксы
@@ -467,7 +468,7 @@ element.animate([
 
 **Skeleton loaders и CLS**: skeleton правильно резервирует место только если его размер точно совпадает с реальным контентом. Если текст в карточке переполняет скелетон → layout shift при замене. Решение: skeleton с `min-height` или точные размеры от API.
 
-**`font-display: optional`**: не вызывает FOUT/FOIT (не отображает пока font не загружен в первый render). CLS = 0 для шрифтов. Но если шрифт не загружен достаточно быстро — отображается fallback навсегда. Компромисс: `optional` для некритичных шрифтов, `swap` + size-adjust для display шрифтов.
+**`font-display: optional`**: короткий block ~100 мс, затем fallback; если шрифт не успел — не применяется до следующего захода. CLS = 0 для шрифтов, FOUT/FOIT практически нет. Компромисс: `optional` для некритичных шрифтов, `swap` + size-adjust для display шрифтов.
 
 **Почему это важно архитектору:** CLS — единственная метрика которую можно полностью контролировать на уровне вёрстки. Явные размеры на изображениях + резервирование места для динамического контента = CLS ≈ 0.
 
@@ -492,7 +493,8 @@ function sendToAnalytics(metric: Metric): void {
   // Отправить в свой RUM endpoint
   const payload = {
     metric: metric.name,
-    value: Math.round(metric.value),
+    // CLS — доли, округление до целого обнулит метрику; LCP/INP округляем до мс
+    value: metric.name === 'CLS' ? Number(metric.value.toFixed(4)) : Math.round(metric.value),
     rating: metric.rating,
     // Attribution: причина плохого показателя
     attribution: metric.attribution,
@@ -659,7 +661,7 @@ function checkVitals(lcpValues: number[], inpValues: number[], clsValues: number
 > «Добавить RUM мониторинг Core Web Vitals:
 > 1. `npm install web-vitals@6`.
 > 2. В `src/analytics/vitals.ts`: импортировать `onLCP, onINP, onCLS, onFCP, onTTFB` из `web-vitals/attribution`.
-> 3. Каждый callback: отправлять через `navigator.sendBeacon('/api/vitals', JSON.stringify({ metric, value, rating, attribution, url }))`.
+> 3. Каждый callback: отправлять через `navigator.sendBeacon('/api/vitals', JSON.stringify({ name: metric.name, value: metric.value, rating: metric.rating, attribution: metric.attribution, url: location.href }))`.
 > 4. В `src/main.ts`: вызвать все пять функций после DOMContentLoaded.
 > 5. В Express/Next.js: POST `/api/vitals` → логировать в structured log (JSON).
 > 6. Не отправлять в development (`if (import.meta.env.PROD)`).»
@@ -676,7 +678,7 @@ function checkVitals(lcpValues: number[], inpValues: number[], clsValues: number
 > 1. Найти LCP элемент: Chrome DevTools → Performance → клик на LCP marker.
 > 2. Если `<img>`: добавить `loading="eager" fetchpriority="high" decoding="async"`.
 > 3. Если CSS background: добавить `<link rel="preload" as="image" href="..." fetchpriority="high">` в `<head>`.
-> 4. Конвертировать в AVIF (если ещё не): `sharp input.jpg -o hero.avif`.
+> 4. Конвертировать в AVIF (если ещё не): `sharp -i input.jpg -o out --format avif` (sharp-cli) или `sharp('input.jpg').avif().toFile('hero.avif')` в Node.
 > 5. Добавить `srcset` с размерами 400w, 800w, 1200w и соответствующий `sizes`.
 > 6. Убедиться что элемент присутствует в initial HTML (не рендерится JS после hydration).
 > 7. Измерить: PageSpeed Insights → LCP subparts → `loadDelay` должен уменьшиться.»

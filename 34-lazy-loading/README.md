@@ -70,7 +70,7 @@ Split (отдельный chunk):
 <img src="hero.jpg" loading="eager" fetchpriority="high" alt="Hero">
 
 <!-- Как определить LCP element: DevTools → Performance → LCP
-     или web-vitals onLCP callback → entry.element -->
+     или onLCP(metric => metric.entries.at(-1)?.element) -->
 ```
 
 ---
@@ -455,16 +455,21 @@ npx vite-bundle-analyzer dist
 // Prefetch JS chunk при hover над ссылкой
 // Решает lazy import waterfall — chunk уже в кеше при клике
 
+// Карта «маршрут → статический import»: сборщик видит все чанки и их хеш-имена
+const prefetchMap: Record<string, () => Promise<unknown>> = {
+  '/analytics': () => import('./pages/AnalyticsPage'),
+  '/settings': () => import('./pages/SettingsPage'),
+}
+
 function prefetchOnInteraction() {
   const links = document.querySelectorAll<HTMLAnchorElement>('[data-prefetch]')
 
   links.forEach(link => {
     const prefetch = () => {
-      const chunkPath = link.dataset.prefetch
-      if (!chunkPath) return
-
-      // Программный prefetch через dynamic import
-      import(/* @vite-ignore */ chunkPath).catch(() => {
+      // Статический литерал в import: сборщик видит чанк и его хеш-имя.
+      // import() со строкой из data-атрибута и @vite-ignore в прод не попадёт в чанк.
+      const load = prefetchMap[link.dataset.prefetch ?? link.pathname]
+      load?.().catch(() => {
         // Игнорировать ошибки prefetch — это оптимизация, не критичный путь
       })
     }
@@ -493,10 +498,9 @@ function prefetchOnInteraction() {
 // а не разметка в импорте.
 const AdminModule = lazy(() => import('./pages/AdminPage'))
 
-// Имя чанка — единственный magic comment, который здесь уместен
-const Charts = lazy(() =>
-  import(/* webpackChunkName: "charts" */ './pages/ChartsPage')
-)
+// В Vite/Rollup webpackChunkName игнорируется: имя чанка задаёт файл
+// или manualChunks в конфиге сборщика
+const Charts = lazy(() => import('./pages/ChartsPage'))
 
 // polyfill для браузеров без modulepreload: vite.config.ts
 // build: { modulePreload: { polyfill: true } }

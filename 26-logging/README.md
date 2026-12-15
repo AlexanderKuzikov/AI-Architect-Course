@@ -71,14 +71,14 @@ Application → файл → logrotate → filebeat → ...
 
 ### Почему Pino быстрее Winston
 
-Pino использует асинхронную запись в stdout и откладывает JSON-сериализацию:
+Pino быстрый, но по умолчанию пишет в stdout синхронно (асинхронность — transport или `pino.destination({ sync: false })`). Выигрыш даёт простой сериализатор и минимум аллокаций:
 
 ```
-Winston: serialize → write (sync) → блокирует event loop
-Pino:    serialize (lazy) → async write → не блокирует
+Winston: сложный форматтер, много промежуточных объектов
+Pino:    safe-stable-stringify → JSON → короткий путь записи
 ```
 
-Разница ~5× в throughput. При 1000 req/sec это значимо.
+Разница в throughput заметна при 1000 req/sec.
 
 ### Базовая конфигурация
 
@@ -185,13 +185,13 @@ logger.trace({ bytes }, 'Reading chunk from stream')
 
 ### Граничные случаи — где ломается
 
-**Circular references**: Pino использует `fast-json-stringify` — он не обрабатывает циклические ссылки. Объект с circular ref вызовет `Maximum call stack` при логировании.
+**Circular references**: Pino сериализует через safe-stable-stringify — циклическая ссылка не роняет процесс, а превращается в `[Circular]`. Но в лог попадёт весь объект целиком, включая лишнее и ПДн.
 
 ```typescript
-// ❌ Циклическая ссылка упадёт
+// ❌ Циклическая ссылка не упадёт, но в лог уедет весь объект
 const req = { url: '/api' }
 req.self = req
-logger.info({ req }, 'crash')
+logger.info({ req }, 'request')
 
 // ✅ Логировать только нужные поля через сериализатор
 logger.info({ url: req.url, method: req.method }, 'request')
@@ -201,7 +201,8 @@ logger.info({ url: req.url, method: req.method }, 'request')
 
 ```typescript
 process.on('SIGTERM', async () => {
-  await logger.flush?.()  // сбросить буфер перед выходом
+  // pino flush принимает callback и не возвращает Promise
+  await new Promise<void>((resolve) => logger.flush(() => resolve()))
   process.exit(0)
 })
 ```
@@ -617,7 +618,7 @@ CourtDesk — сбор судебных дел + API для 1С-клиента (
 > `requestContext.ts`: AsyncLocalStorage для `{ requestId, userId, traceId }`. Middleware генерирует requestId (crypto.randomUUID()), устанавливает x-request-id заголовок ответа.
 > `getLogger()`: child logger с bindings из AsyncLocalStorage.
 > pino-http middleware: игнорировать `/health`, customLogLevel по statusCode (≥500 → error, ≥400 → warn).
-> Добавить `await logger.flush?.()` в SIGTERM handler.»
+> Добавить flush с callback (`logger.flush(() => resolve())`) в SIGTERM handler.»
 
 Формула: pino singleton + redact + AsyncLocalStorage (requestId) + child loggers + pino-http + flush при shutdown.
 

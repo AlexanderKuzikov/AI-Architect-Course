@@ -23,7 +23,7 @@
 | **undici** (встроенный fetch) | Zero deps, Node.js 26, контроль connection pool | Нужны middleware/retry (got проще) | 19 |
 | **got** | Node.js only, богатый retry, hooks, ESM | Нужен browser + Node.js (ky) | 19 |
 | **ky** | Единый код browser + Node.js | Нужен контроль connection pool (undici) | 19 |
-| **axios** | Legacy codebase, browser + Node.js (только `"axios": "1.14.0"`) | Новые проекты (supply chain risk) | 19 |
+| **axios** | Legacy codebase, browser + Node.js (только `"axios": "1.22.0"`) | Новые проекты (supply chain risk) | 19 |
 
 ## Кэширование
 
@@ -231,8 +231,8 @@
 | Инструмент | Когда брать | Когда не брать | Модуль |
 |-----------|-------------|----------------|--------|
 | **madge 8.0** | Первая проверка циклов: ноль конфига, 5 минут | — | 53 |
-| **dependency-cruiser 18.5** | Свои правила импортов, карта графа в SVG, orphans | Проект меньше 20 файлов | 53 |
-| **eslint-plugin-boundaries 7.2** | Ошибка в редакторе до коммита, элементы архитектуры | Уже есть dependency-cruiser в CI | 53 |
+| **dependency-cruiser 18.9** | Свои правила импортов, карта графа в SVG, orphans | Проект меньше 20 файлов | 53 |
+| **eslint-plugin-boundaries 7.4** | Ошибка в редакторе до коммита, элементы архитектуры | Уже есть dependency-cruiser в CI | 53 |
 | **tsc `--noEmit` + project references** | Границы пакетов проверяет компилятор | Монорепо на один пакет | 53, 02 |
 
 ## Миграции без простоя (54)

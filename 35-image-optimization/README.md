@@ -313,16 +313,7 @@ Aspect-ratio box (без placeholder):
 // Быстро: Sharp stats() возвращает channel statistics
 
 async function getDominantColor(inputPath: string): Promise<string> {
-  const { dominant } = await sharp(inputPath)
-    .resize(1, 1)  // resize до 1x1 = dominant color
-    .toColorspace('srgb')
-    .raw()
-    .toBuffer({ resolveWithObject: true })
-    .then(({ info }) => {
-      // Альтернатива через stats:
-      return sharp(inputPath).stats()
-    })
-
+  const { dominant } = await sharp(inputPath).stats()
   const { r, g, b } = dominant
   return `rgb(${r},${g},${b})`
 }
@@ -409,6 +400,7 @@ async function processAndStoreImage(
         Key: key,
         Body: buf,
         ContentType: type,
+        // immutable — только если в ключе есть content-hash (products/<hash>.avif)
         CacheControl: 'public, max-age=31536000, immutable',
       }))
     )
@@ -536,7 +528,7 @@ const pipeline = sharp(inputPath)
 
 ### Грабли, найденные в production
 
-1. **`withoutEnlargement` забыли** — маленькие изображения (иконки в документах) «растягивались» до 1000px: мыло на выходе VLM. Опция стоит по умолчанию.
+1. **`withoutEnlargement` забыли** — маленькие изображения (иконки в документах) «растягивались» до 1000px: мыло на выходе VLM. По умолчанию false — забыли `withoutEnlargement: true`.
 2. **CMYK/профили из сканеров** — Sharp по умолчанию не конвертит профиль: зелёные оттенки на отрендеренных страницах. Конвертация в sRGB — часть пайплайна.
 3. **Качество 85 для облака, 80 для локальной VLM** — облачная VLM платит за токены (важнее размер), локальная — за качество распознавания мелкого текста. Один параметр `quality` на вызов, не на систему.
 4. **Resize до VLM, а не после**: сначала Sharp, потом base64 в запрос — иначе в облако уходит неоптимизированный оригинал.

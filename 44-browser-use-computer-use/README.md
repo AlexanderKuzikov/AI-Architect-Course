@@ -86,6 +86,7 @@ DOM grounding использует accessibility tree, DOM snapshot, screenshots
 
 ```typescript
 import { chromium, BrowserContext } from 'playwright';
+import { rm } from 'node:fs/promises';
 
 export async function createAgentBrowserContext(opts: {
   userId: string;
@@ -93,8 +94,9 @@ export async function createAgentBrowserContext(opts: {
   allowedOrigins: string[];
   proxy?: string;
 }): Promise<{ context: BrowserContext; close: () => Promise<void> }> {
+  const profileDir = `runs/${opts.runId}/profile`;
   const context = await chromium.launchPersistentContext(
-    `runs/${opts.runId}/profile`,      // изолированный profile
+    profileDir,                        // изолированный profile
     {
       headless: true,
       viewport: { width: 1440, height: 900 },
@@ -106,7 +108,9 @@ export async function createAgentBrowserContext(opts: {
   return {
     context,
     close: async () => {
-      await context.close();           // cleanup: cookies, storage, profile
+      await context.close();
+      // context.close() не удаляет persistent-профиль на диске (cookies/storage остаются)
+      await rm(profileDir, { recursive: true, force: true });
     },
   };
 }
@@ -149,7 +153,12 @@ function validateBrowserAction(
     return { allowed: false, reason: `Current origin ${currentUrl.origin} not allowed` };
   }
   if (action.type === 'goto') {
-    const url = new URL(action.url);
+    let url: URL;
+    try {
+      url = new URL(action.url);
+    } catch {
+      return { allowed: false, reason: 'Invalid URL' };
+    }
     if (!policy.allowedOrigins.includes(url.origin)) {
       return { allowed: false, reason: `Origin ${url.origin} not allowed` };
     }
@@ -229,7 +238,7 @@ Screenshot (экран) → VLM: "что на экране, где кнопка"
 
 **SPA-роутинг**: клик по ссылке не перезагружает страницу — `waitForLoadState('load')` может никогда не наступить. Нужно ждать конкретный селектор или network response.
 
-**Shadow DOM**: `page.click('.btn')` не найдёт элемент внутри shadow root. Нужен `page.locator('...').click({ force: true })` или pierce shadow DOM.
+**Shadow DOM**: Playwright CSS-локаторы и `getByRole` проникают в open shadow DOM — обычный `page.locator('.btn')` работает. `{ force: true }` не про shadow DOM: он отключает проверки actionability (видимость, стабильность) и опасен. В closed shadow root стандартный локатор не достанет — это ограничение, а не повод для force.
 
 **Iframes**: банк платит через iframe. `page.click` работает с top-level frame; для фреймов — `page.frameLocator('iframe[name=payment]')`.
 
@@ -390,7 +399,7 @@ Puppeteer + классификация суда по типу → адаптер
 
 Плохая формулировка: > «Сделай browser агента»
 
-Хорошая формулировка: > «Реализуй `validateBrowserAction(action, policy)` на TypeScript. Разрешены только `goto`, `fill`, `click`, `wait`, `extract`, `screenshot`. `goto` разрешён только для `allowedOrigins`. Запрещены arbitrary JS, file download, payment selectors. Верни `{allowed, reason}`. Тест: `goto('https://evil.example')` с allowlist `['https://admin.example']` возвращает `allowed: false`.»
+Хорошая формулировка: > «Реализуй `validateBrowserAction(action, policy, currentUrl)` на TypeScript. Разрешены только `goto`, `fill`, `click`, `wait`, `extract`, `screenshot`. `goto` разрешён только для `allowedOrigins`. Запрещены arbitrary JS, file download, payment selectors. Верни `{allowed, reason}`. Тест: `goto('https://evil.example')` с allowlist `['https://admin.example']` возвращает `allowed: false`.»
 
 Формула: список допустимых действий + точные правила + запрещённые паттерны + тест на запрет.
 
@@ -398,7 +407,7 @@ Puppeteer + классификация суда по типу → адаптер
 
 **Задача 1 — Action validator**
 
-> Реализуй `validateBrowserAction(action, policy)` на TypeScript. Разрешены только `goto`, `fill`, `click`, `wait`, `extract`, `screenshot`. `goto` разрешён только для `allowedOrigins`. Запрещены arbitrary JS, file download, payment selectors. Верни `{allowed, reason}`.
+> Реализуй `validateBrowserAction(action, policy, currentUrl)` на TypeScript. Разрешены только `goto`, `fill`, `click`, `wait`, `extract`, `screenshot`. `goto` разрешён только для `allowedOrigins`. Запрещены arbitrary JS, file download, payment selectors. Верни `{allowed, reason}`.
 
 ---
 

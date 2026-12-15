@@ -187,7 +187,7 @@ RUN --mount=type=cache,target=/root/.npm \
     npm ci --omit=dev
 
 # При повторной сборке:
-# - package.json не изменился → cache miss на COPY → кэш слоя
+# - package.json не изменился → cache hit на COPY → слой берётся из кэша
 # - package.json изменился → COPY обновлён → RUN запускается
 #   но /root/.npm уже заполнен → npm скачивает только новые пакеты
 ```
@@ -233,16 +233,19 @@ RUN npm run test:unit
 
 FROM node:24-alpine AS test-integration
 # ...
-RUN npm run test:integration
+RUN npm run test:integration && touch /app/.integration-ok
 
 FROM node:24-alpine AS build
 # ...
 RUN npm run build
 
-# Финальный stage зависит от всех → BuildKit запустит test-unit,
-# test-integration и build параллельно
+# Финальный stage зависит от test-unit и build → BuildKit запустит их параллельно.
+# Чтобы интеграционные тесты тоже были гейтом, runner должен зависеть и от test-integration:
 FROM node:24-alpine AS runner
-COPY --from=test-unit /app/coverage ./coverage   # проверить артефакт
+# маркер успешного test-integration, чтобы BuildKit включил stage в граф зависимостей
+COPY --from=test-integration /app/.integration-ok ./integration-ok
+# проверить артефакт
+COPY --from=test-unit /app/coverage ./coverage
 COPY --from=build /app/dist ./dist
 ```
 
@@ -309,7 +312,8 @@ CMD ["node", "dist/server.js"]
 // В Node.js: явная обработка graceful shutdown
 process.on('SIGTERM', async () => {
   console.log('SIGTERM received, starting graceful shutdown')
-  await server.close()       // перестать принимать новые соединения
+  // server.close() принимает callback и не возвращает Promise — оборачиваем
+  await new Promise<void>((resolve) => server.close(() => resolve()))
   await db.pool.end()        // закрыть соединения с БД
   await redisClient.quit()   // закрыть Redis
   process.exit(0)
@@ -504,17 +508,20 @@ PDFium WASM (чистый Node.js, без native deps) уберёт систем
 ```
 # Финальный Dockerfile (реальный)
 FROM node:24-alpine AS runner
-RUN apk add --no-cache tini   # в node:alpine tini нет — ставим до USER
-USER node                          # не root
+# в node:alpine нет tini — ставим до перехода на USER
+RUN apk add --no-cache tini
+# не root
+USER node
 COPY --chown=node:node dist/ dist/
 COPY --chown=node:node node_modules/ node_modules/
-ENTRYPOINT ["tini", "--"]          # PID 1: reaping зомби и форвард сигналов
+# PID 1: уборка зомби и форвард сигналов
+ENTRYPOINT ["/sbin/tini", "--"]
 CMD ["node", "dist/server.js"]
 ```
 
 ### Грабли, найденные в production
 
-1. **Node без shutdown-хендлера и tini**: сигнал SIGTERM до PID 1 дойдёт, но без `process.on('SIGTERM')` Node завершится, не дождавшись in-flight запросов; а shell-форма `CMD` (`sh -c ...`) сигнал съедает и до node не доносит. `tini` как ENTRYPOINT — обязателен для reaping зомби и форварда сигналов дочерним процессам, а не «для красоты».
+1. **Node без shutdown-хендлера и tini**: PID 1 в Linux игнорирует SIGTERM с дефолтной обработкой, если не установлен `process.on('SIGTERM')`, — `docker stop` ждёт таймаут и убивает через SIGKILL, in-flight запросы рвутся. Shell-форма `CMD` (`sh -c ...`) вдобавок съедает сигнал и до node не доносит. `tini` как ENTRYPOINT — обязателен для reaping зомби и форварда сигналов дочерним процессам, а не «для красоты».
 2. **Холодный старт WASM**: PDFiumLibrary инициализируется 500ms–1s — в контейнере это значит медленный старт при каждом рестарте/масштабировании. Модель инициализируется один раз при старте процесса, а не по запросу.
 3. **82 MB ≠ быстро**: сжатие образа не компенсирует ~10 МБ WASM-бинаря при каждой загрузке слоя в CI/CD — docker-слой кэшируется, но при cold pull выигрыш всё равно в 8× против 680 MB.
 

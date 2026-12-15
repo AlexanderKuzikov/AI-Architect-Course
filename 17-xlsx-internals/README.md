@@ -328,8 +328,8 @@ function isDateFormat(numFmtId: number, formatCode: string): boolean {
 // Конвертер Excel serial number → Date
 function excelDateToJs(serial: number, is1904System = false): Date {
   const offset = is1904System ? 24107 : 25569; // 1970-01-01 в системах 1900 / 1904
-  // Excel считает 1900 високосным: у серийных номеров до 60-го дня сдвиг на сутки
-  const days = !is1904System && serial < 60 ? serial - offset - 1 : serial - offset;
+  // Excel считает 1900 високосным: у серийных номеров до 60-го дня (1..59) сдвиг на сутки
+  const days = !is1904System && serial < 60 ? serial - offset + 1 : serial - offset;
   return new Date(days * 86400 * 1000);
 }
 
@@ -354,9 +354,7 @@ function jsDateToExcel(date: Date, is1904System = false): number {
 <!-- Обычная формула -->
 <c r="D2">
   <f>B2*C2</f>
-  ```
   <v>25050</v>   <!-- кэшированный результат последнего вычисления в Excel -->
-  ```
 </c>
 
 <!-- Shared formula — экономия XML для однотипных формул -->
@@ -766,9 +764,11 @@ async function streamWrite(
 }
 ```
 
-### Чистый SAX: максимальная скорость
+### Чистый SAX: разбор без DOM
 
-Когда ExcelJS streaming недостаточно быстр — читать XML напрямую через SAX:
+Когда ExcelJS streaming недостаточно быстр — читать XML напрямую через SAX.
+
+Важно: пример ниже читает архив и XML листа в память целиком (`readFileSync` + `asText()`), получая выигрыш от отсутствия DOM-дерева, но **не** потоковый по файлу. Настоящий стриминг — `unzipper`/`yauzl` + `sax` по потоку и выдача строк без накопления `rows[]`.
 
 ```typescript
 import PizZip from 'pizzip';
@@ -1009,7 +1009,8 @@ worksheet.protect('password', {
 ```typescript
 // Excel хранит числа как IEEE 754 double
 // Максимальная точность: 15 значимых цифр
-// ИНН (12 цифр), банковские счета (20 цифр) — теряют точность!
+// Банковские счета (20 цифр) — теряют точность; ИНН (12 цифр) влезает,
+// но хранится текстом ради ведущих нулей и контрольного разряда
 
 const inn = 770123456789;   // 12 цифр — OK для double
 const account = 40702810100000012345; // 20 цифр — ПОТЕРЯ ТОЧНОСТИ

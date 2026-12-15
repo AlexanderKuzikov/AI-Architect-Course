@@ -156,8 +156,8 @@ Confidence: 0.9 | Source: документ:47 | Validated: нет
 **Traversal-запросы** (Cypher/GQL):
 
 ```cypher
-// Кто подписал договор с компанией, где директор Иванов?
-MATCH (d:Document {id:'DOC-123'})-[:SIGNED_BY]->(p:Person)<-[:ROLE]-(c:Company {name:'ООО Ромашка'})
+// Кто подписал договор DOC-123? (схема выше: Client -HAS_CONTRACT-> Contract -SIGNED_BY-> Person)
+MATCH (c:Client)-[:HAS_CONTRACT]->(contract:Contract {id:'DOC-123'})-[:SIGNED_BY]->(p:Person)
 RETURN p.name
 ```
 

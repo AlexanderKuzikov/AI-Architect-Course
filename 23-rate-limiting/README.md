@@ -74,7 +74,7 @@ Trade-offs Fixed Window:
 
 ```typescript
 // Реализация через rate-limiter-flexible (RateLimiterRedis)
-// использует sliding window counter внутри
+// использует fixed window; sliding window counter строится отдельно (два ключа)
 ```
 
 ### Sliding Window Log
@@ -286,6 +286,16 @@ const bruteForceProtection = new RateLimiterRedis({
 await bruteForceProtection.consume(`login:${username}`)
 // После 5 неудач — автоматически блокируется на 1 час
 // consume() бросит RateLimiterRes с msBeforeNext > 0
+
+// Только по username недостаточно: перебор разных логинов обходит лимитер,
+// а целенаправленная атака делает lockout-DoS аккаунту. Второй лимитер — по IP:
+const bruteForceIp = new RateLimiterRedis({
+  storeClient: redis,
+  keyPrefix: 'rl:brute-ip',
+  points: 20,
+  duration: 60 * 15,
+})
+await bruteForceIp.consume(`ip:${clientIp}`)
 ```
 
 ### Многоуровневый лимитер
@@ -342,7 +352,7 @@ Instance B: SET counter 10 ✅ (тоже в пределах!) ← race conditio
 rate-limiter-flexible использует Lua-скрипты в Redis — они выполняются атомарно:
 
 ```lua
--- Упрощённая версия Lua-скрипта sliding window counter
+-- Упрощённая версия Lua-скрипта fixed window counter (INCR + EXPIRE)
 local key = KEYS[1]
 local now = tonumber(ARGV[1])
 local window = tonumber(ARGV[2])
@@ -359,28 +369,33 @@ end
 return {1, current, redis.call('TTL', key)}
 ```
 
+Настоящий sliding window counter — два окна: текущее и предыдущее с весом `1 - elapsed/window` (см. §2), и это уже другая реализация.
+
 ### Sliding Window через Sorted Set
 
 Точный алгоритм в Redis — sorted set с timestamp как score:
 
 ```typescript
-// Ручная реализация (rate-limiter-flexible делает это за тебя)
+// Атомарный sliding log: Lua + TIME сервера (без локальных часов).
+// Проверка ZCARD — ДО ZADD: отклонённый запрос не остаётся в ZSET и не продлевает окно.
+const SLIDING_LOG = `
+local t = redis.call('TIME')
+local now = t[1] * 1000 + math.floor(t[2] / 1000)
+local windowStart = now - tonumber(ARGV[2])
+redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', windowStart)
+if redis.call('ZCARD', KEYS[1]) >= tonumber(ARGV[1]) then
+  return 0
+end
+redis.call('ZADD', KEYS[1], now, tostring(now) .. '-' .. tostring(math.random()))
+redis.call('PEXPIRE', KEYS[1], ARGV[2])
+return 1
+`
+
 async function slidingWindowLog(
   redis: Redis, key: string, limit: number, windowMs: number
 ): Promise<boolean> {
-  const now = Date.now()
-  const windowStart = now - windowMs
-
-  const result = await redis
-    .pipeline()
-    .zremrangebyscore(key, '-inf', windowStart)  // удалить старые
-    .zadd(key, now, `${now}-${Math.random()}`)   // добавить текущий
-    .zcard(key)                                   // посчитать
-    .expire(key, Math.ceil(windowMs / 1000))      // TTL
-    .exec()
-
-  const count = result?.[2]?.[1] as number
-  return count <= limit
+  const allowed = await redis.eval(SLIDING_LOG, 1, key, limit, windowMs)
+  return allowed === 1
 }
 ```
 

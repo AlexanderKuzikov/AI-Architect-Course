@@ -121,12 +121,12 @@ observer.observe({ type: 'long-animation-frame', buffered: true })
 ### Что деоптимизирует TurboFan
 
 ```typescript
-// ❌ Полиморфные функции — разные типы аргументов → деоптимизация
+// ❌ Полиморфная функция: смена типов ломает оптимизацию и вызывает переоптимизацию
 function add(a, b) { return a + b }
 
 add(1, 2)        // V8: оптимизирует для numbers
-add("a", "b")    // V8: деоптимизирует! другой тип
-add(1, 2)        // Снова в интерпретаторе
+add("a", "b")    // V8: другой тип — деоптимизация и сбор нового feedback
+add(1, 2)        // возврат к числовому пути: снова переоптимизация
 
 // ✅ Монопорфные — один тип всегда
 function addNumbers(a: number, b: number): number {
@@ -141,16 +141,19 @@ obj.y = 2   // shape: { x, y } → V8 создаёт новый hidden class
 // ✅ Инициализировать все свойства в конструкторе
 const obj = { x: 1, y: 2 }  // shape стабилен сразу
 
-// ❌ Разные shapes одного "типа" → мегаморфный inline cache
+// ❌ Разные shapes одного "типа" → полиморфный inline cache (мегаморфный — обычно >4 shapes)
 function processUser(user) {
   return user.name + user.age
 }
 processUser({ name: 'A', age: 1 })              // shape 1
 processUser({ name: 'B', age: 2, role: 'admin' }) // shape 2 — другой!
 
-// ✅ Консистентная структура объектов
+// ✅ Консистентная структура объектов: shape задаёт runtime-инициализация,
+// а не TS-интерфейс (типы стираются). Инициализируй все поля одинаково.
 interface User { name: string; age: number; role?: string }
-// Все объекты одной формы — V8 один hidden class
+function makeUser(name: string, age: number): User {
+  return { name, age, role: undefined }
+}
 ```
 
 ### Inline caches — практические правила
@@ -161,9 +164,9 @@ interface User { name: string; age: number; role?: string }
 
 // ❌ delete operator → деградация в slow properties
 const obj = { x: 1, y: 2 }
-delete obj.x  // V8: объект переходит в hash table mode (медленно)
-// Вместо delete: установить в null/undefined
-obj.x = undefined  // shape сохраняется, hidden class тот же
+delete obj.x  // удаление последнего свойства может откатить map; частый delete уводит в dictionary mode
+// Если ключ должен исчезнуть — новый объект через деструктуризацию:
+const { x: _removed, ...rest } = obj // rest без x, исходный shape не мутирует
 
 // ❌ Dynamic property names → мегаморфный
 const key = computedKey()
@@ -406,7 +409,7 @@ class DatabaseConnection implements Disposable {
 
 ```
 Workers нужны (CPU-bound, блокирует main thread > 50ms):
-  ✓ Парсинг JSON > 1MB
+  ✓ Парсинг/обработка JSON > 100KB (кандидат; 1MB — точно в Worker)
   ✓ Обработка изображений (canvas pixel manipulation)
   ✓ Криптография (хеширование больших данных)
   ✓ Поиск по большому индексу (Fuse.js с 50K записей)
@@ -539,6 +542,10 @@ controller.abort()  // Отменить задачу
 // Разбить длинную задачу на chunks с отдачей управления браузеру
 // Между chunks браузер может обработать user input → хороший INP
 
+// scheduler.yield есть не везде (Safari): fallback на setTimeout
+const yieldToMain = (): Promise<void> =>
+  globalThis.scheduler?.yield ? globalThis.scheduler.yield() : new Promise(r => setTimeout(r, 0))
+
 async function processLargeArray(items: Item[]): Promise<Result[]> {
   const results: Result[] = []
   const CHUNK_SIZE = 100
@@ -549,7 +556,7 @@ async function processLargeArray(items: Item[]): Promise<Result[]> {
 
     // Отдать управление браузеру после каждого chunk
     // Браузер обрабатывает input, paint, другие задачи
-    await scheduler.yield()
+    await yieldToMain()
   }
 
   return results
@@ -708,7 +715,6 @@ setInterval(async () => {
 - [ ] Измерять производительность без throttling — throttle в DevTools покажет реальную картину
 - [ ] `debounce` 500ms для поиска — пользователь ждёт полсекунды после каждой буквы
 - [ ] Глобальные переменные как кэш — утечка памяти, конфликты имён
-- [ ] forEach вместо for...of на больших массивах — function call overhead на каждой итерации
 
 ---
 

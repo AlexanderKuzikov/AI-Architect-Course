@@ -78,7 +78,7 @@ Browser + Node.js + единый код → ky
 Axios в legacy codebase → пинить конкретную версию жёстко до аудита
 ```
 
-**Практический вывод для архитектора:** В новых Node.js проектах 2026 — `undici` или `got`. `fetch()` глобальный удобен для простых запросов, но не даёт контроль над connection pooling и retry без дополнительных абстракций. Для AI API pipelines — `got` с кастомными retry hooks.
+**Практический вывод для архитектора:** В новых Node.js проектах 2026 — `undici` или `got`. `fetch()` глобальный удобен для простых запросов: соединения он переиспользует (встроенный undici Agent с keep-alive), но не даёт настроить лимиты и таймауты пула и retry без дополнительных абстракций. Для AI API pipelines — `got` с кастомными retry hooks.
 
 ### Провайдеры AI API и российский рынок
 
@@ -116,7 +116,8 @@ const req = http.request({ hostname: 'api.example.com', path: '/v1/data' }, (res
 req.on('error', (err) => console.error(err));
 req.end();
 
-// ✅ undici — Promise API, connection pooling, HTTP/2, современный
+// ✅ undici — Promise API, connection pooling, современный
+// HTTP/1.1 по умолчанию; HTTP/2 включается опцией allowH2: true
 import { request, Pool } from 'undici';
 const { statusCode, body } = await request('https://api.example.com/v1/data');
 const data = await body.json();
@@ -218,7 +219,7 @@ describe('AI API client', () => {
 });
 ```
 
-**Практический вывод для архитектора:** `Pool` vs глобальный `fetch` — разница в connection reuse. Без Pool каждый запрос создаёт новое TCP соединение. Для AI API с тысячами запросов — Pool экономит 50–100ms на TLS handshake на каждый запрос.
+**Практический вывод для архитектора:** `Pool` vs глобальный `fetch` — это не про «есть ли reuse»: глобальный fetch уже переиспользует соединения через встроенный undici Agent. Разница — в контроле: лимит соединений на origin, таймауты, отдельный пул под AI API, чтобы тяжёлые вызовы не конкурировали за общие соединения с остальным трафиком.
 
 ---
 
@@ -243,7 +244,7 @@ const apiClient: Got = got.extend({
   },
   retry: {
     limit: 3,
-    methods: ['GET', 'POST', 'PUT', 'DELETE'],
+    methods: ['GET', 'HEAD', 'PUT', 'DELETE'], // POST не ретраим без Idempotency-Key
     statusCodes: [408, 429, 500, 502, 503, 504],
     errorCodes: [
       'ETIMEDOUT', 'ECONNRESET', 'EADDRINUSE',
@@ -804,19 +805,18 @@ async function callAiResilient(prompt: string): Promise<string> {
 ### Почему pooling критичен для AI API
 
 ```
-Без pooling (новое соединение каждый запрос):
-  DNS lookup:      10–50ms
-  TCP connect:     20–100ms
-  TLS handshake:   50–200ms
-  Overhead total:  80–350ms PER REQUEST
+Без собственного Pool (общий глобальный fetch / встроенный Agent):
+  соединения переиспользуются, но лимиты и таймауты общие на весь трафик;
+  тяжёлые AI-вызовы конкурируют за одни соединения с остальными запросами.
 
-С undici Pool (keep-alive):
-  Первый запрос:   80–350ms (TLS handshake один раз)
-  Последующие:     0ms overhead (соединение переиспользуется)
+С отдельным undici Pool (keep-alive):
+  Первый запрос:   80–350ms (DNS + TCP + TLS один раз)
+  Последующие:     ~0ms overhead (соединение переиспользуется)
+  Свой лимит connections и таймауты на пул.
 
 При 1000 запросов/сек к AI API:
-  Без pool:   350ms × 1000 = 350s избыточного overhead
-  С pool:     ~0ms
+  общий Agent:    очередь за общими соединениями, head-of-line;
+  свой Pool:      предсказуемый лимит и изоляция от остального трафика.
 ```
 
 ```typescript
@@ -902,9 +902,9 @@ function parseDurationMs(value: string | null): number | undefined {
   const minutes = value.match(/(\d+)m(?!s)/); // «m», но не «ms»
   const seconds = value.match(/(\d+\.?\d*)s/);
   const milliseconds = value.match(/(\d+)ms/);
-  if (minutes) ms += parseInt(minutes) * 60_000;
-  if (seconds) ms += parseFloat(seconds) * 1_000;
-  if (milliseconds) ms += parseInt(milliseconds);
+  if (minutes) ms += parseInt(minutes[1]) * 60_000;
+  if (seconds) ms += parseFloat(seconds[1]) * 1_000;
+  if (milliseconds) ms += parseInt(milliseconds[1]);
   return ms || undefined;
 }
 
@@ -953,11 +953,11 @@ async function* streamCompletion(
     throw new Error(`AI API error ${statusCode}: ${errorBody}`);
   }
 
-  // Парсить SSE поток
+  // Парсить SSE поток: TextDecoder с stream:true не рвёт многобайтовый символ на границе чанков
   let buffer = '';
-
+  const decoder = new TextDecoder('utf-8');
   for await (const chunk of body) {
-    buffer += chunk.toString('utf-8');
+    buffer += decoder.decode(chunk, { stream: true });
     const lines = buffer.split('\n');
     buffer = lines.pop() ?? ''; // незавершённая строка в буфер
 
@@ -992,7 +992,7 @@ app.get('/api/ai/stream', async (req, res) => {
   res.setHeader('Connection', 'keep-alive');
 
   const controller = new AbortController();
-  req.on('close', () => controller.abort());
+  res.on('close', () => { if (!res.writableEnded) controller.abort(); });
 
   try {
     for await (const chunk of streamCompletion(
@@ -1210,7 +1210,7 @@ got: 5M загрузок/неделю, меньшая поверхность
 
 Вторая неожиданность — **connection pool exhaustion**.
 undici Pool connections=10, Groq отвечает 2-10s. 10 соединений
-заняты → 11-й запрос ждёт → TCP connect заново (80ms overhead).
+заняты → 11-й запрос ждёт освобождения соединения из пула (очередь), нового TLS handshake нет.
 Решение: pool=20 + keepAliveTimeout=60s + мониторинг пула.
 
 Третья проблема — **circuit breaker открывался при rate limit**.

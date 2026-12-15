@@ -53,11 +53,10 @@ At-least-once:
   При падении Worker до ACK — задача возвращается в очередь
   Применение: большинство production задач, нужна идемпотентность
 
-Exactly-once:
-  Требует транзакционную гарантию между Queue и обработкой
-  Producer INSERT в той же транзакции что и бизнес-данные → pg-boss
-  Redis-based очереди (BullMQ) — at-least-once, не exactly-once
-  Применение: финансовые операции, дедупликация критична
+Exactly-once эффект = at-least-once + идемпотентный обработчик:
+  Доставка остаётся at-least-once: retry, expiry или падение после side effect дают повтор
+  Транзакционный enqueue (pg-boss + db-адаптер) делает атомарной ПОСТАНОВКУ, а не обработку
+  Поэтому нужен дедуп по ключу в обработчике; «ровно один раз» гарантирует только он
 ```
 
 ### Выбор: BullMQ vs pg-boss
@@ -65,7 +64,7 @@ Exactly-once:
 | Критерий | BullMQ 6.x | pg-boss 12.x |
 |:--|:--|:--|
 | Хранилище | Redis 8.x | PostgreSQL 19.x |
-| Гарантия | At-least-once | Exactly-once (SKIP LOCKED) |
+| Гарантия | At-least-once | At-least-once (SKIP LOCKED) + идемпотентный обработчик |
 | Дополнительная инфра | ✅ Нужен Redis | ❌ Уже есть Postgres |
 | Производительность | ✅ 10K–100K job/s | ~1K–5K job/s |
 | FlowProducer / DAG | ✅ Нативно | ❌ Вручную |
@@ -217,7 +216,7 @@ export async function getQueueStats() {
 ### Worker: обработка задач
 
 ```typescript
-import { Worker, Job, UnrecoverableError } from 'bullmq';
+import { Worker, Job } from 'bullmq';
 import { redisConnectionOptions } from './redis.config';
 
 async function processPdfJob(
@@ -293,7 +292,7 @@ pdfWorker.on('stalled', (jobId) => {
 });
 ```
 
-**Практический вывод для архитектора:** `concurrency` — критичный параметр. Для CPU-intensive (рендеринг PDF) — `concurrency = os.cpus().length`. Для IO-intensive (HTTP запросы, DB) — `concurrency = 20–50`. Для AI API с rate limit — `concurrency = 1–2` + `limiter`.
+**Практический вывод для архитектора:** `concurrency` — критичный параметр. Для CPU-intensive (рендеринг PDF) в одном Node-процессе `concurrency = 1`: CPU-bound задачи всё равно делят один event loop, параллелизм даёт пул процессов/контейнеров (или worker_threads) по числу ядер. Для IO-intensive (HTTP запросы, DB) — `concurrency = 20–50`. Для AI API с rate limit — `concurrency = 1–2` + `limiter`.
 
 ---
 
@@ -379,7 +378,7 @@ function createWorkerWithDlq<T, R>(
         failedAt: new Date().toISOString(),
         attemptsMade: job.attemptsMade,
       },
-      { jobId: `dlq:${job.id}` } // дедупликация в DLQ
+      { jobId: `dlq-${job.id}` } // дедупликация в DLQ (двоеточие BullMQ запрещает)
     );
   });
 
@@ -725,7 +724,7 @@ async function enqueueForUser(
 ): Promise<string> {
   const job = await pdfQueue.add('process', data, {
     priority: PRIORITY[userTier],
-    jobId: `${userTier}:${data.documentId}`, // дедупликация по documentId
+    jobId: `${userTier}-${data.documentId}`, // дедупликация по documentId; без двоеточия
   });
   return job.id!;
 }
@@ -1058,8 +1057,8 @@ async function collectQueueMetrics(
     lines.push(
       `bullmq_waiting{${label}} ${waiting}`,
       `bullmq_active{${label}} ${active}`,
-      `bullmq_completed_total{${label}} ${completed}`,
-      `bullmq_failed_total{${label}} ${failed}`,
+      `bullmq_completed{${label}} ${completed}`,
+      `bullmq_failed{${label}} ${failed}`,
       `bullmq_delayed{${label}} ${delayed}`,
     );
   }
@@ -1200,7 +1199,7 @@ class IncrementalCollector {
     for (const id of queryIds) {
       if (this.store.checkedToday(id)) { skipped++; continue; }  // ✅ пропуск
       await collectQueue.add('collect', { queryId: id, date: today() }, {
-        jobId: `collect:${id}:${today()}`,  // ✅ идемпотентность через jobId
+        jobId: `collect-${id}-${today()}`,  // ✅ идемпотентность через jobId (без двоеточия)
       });
       enqueued++;
     }
@@ -1249,7 +1248,7 @@ latency (DOCX ~200ms, 50-страничный PDF ~15s). FlowProducer держи
 с разным concurrency:
 
 ```typescript
-// Queue 1: обработка (extract + render) — CPU-bound, concurrency=2
+// Queue 1: обработка (extract + render) — CPU-bound, concurrency=1 на процесс (параллелизм — процессами)
 // Queue 2: LLM summarization — I/O bound, concurrency=8
 ```
 
@@ -1317,7 +1316,7 @@ FlowProducer красиво выглядел на диаграмме, но дв�
 
 **Выглядит правильно:** `boss.send()` вне транзакции проще.
 
-**Почему ошибка:** если бизнес-данные записаны а задача не попала в очередь (сбой между двумя операциями) — данные есть, обработки нет. Phantom record. Для финансовых и критических операций задача пишется в той же транзакции через db-адаптер БД (`new PgBoss({ db })`, адаптер той же транзакции; прямого `{ tx }` нет) — единственная корректная реализация exactly-once.
+**Почему ошибка:** если бизнес-данные записаны, а задача не попала в очередь (сбой между двумя операциями) — данные есть, обработки нет. Phantom record. Для финансовых и критических операций задача пишется в той же транзакции через db-адаптер БД (`new PgBoss({ db })`, адаптер той же транзакции; прямого `{ tx }` нет). Это даёт атомарную постановку, но не exactly-once выполнения: доставка остаётся at-least-once, поэтому обработчик обязан быть идемпотентным по ключу.
 
 ---
 

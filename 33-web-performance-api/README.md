@@ -92,11 +92,13 @@ const metrics = {
   dnsLookup: navEntry.domainLookupEnd - navEntry.domainLookupStart,
 
   // TCP + TLS
-  tcpConnect: navEntry.connectEnd - navEntry.connectStart,
-  tlsNegotiation: navEntry.requestStart - navEntry.secureConnectionStart,
+  tcpConnect: navEntry.secureConnectionStart > 0
+    ? navEntry.secureConnectionStart - navEntry.connectStart
+    : navEntry.connectEnd - navEntry.connectStart,
+  tlsNegotiation: navEntry.connectEnd - navEntry.secureConnectionStart,
 
   // Server response
-  ttfb: navEntry.responseStart - navEntry.requestStart,
+  ttfb: navEntry.responseStart - navEntry.startTime,
 
   // Transfer
   download: navEntry.responseEnd - navEntry.responseStart,
@@ -154,7 +156,7 @@ const byInitiator = resources.reduce((acc, r) => {
   acc[type].push({
     name: r.name,
     duration: r.duration,          // общее время загрузки
-    ttfb: r.responseStart - r.requestStart,
+    ttfb: r.responseStart - r.startTime,
     size: r.transferSize,          // 0 если из кеша
     cached: r.transferSize === 0,
   })
@@ -447,12 +449,12 @@ new Image().src = `/beacon?data=${encodeURIComponent(JSON.stringify(data))}`
 class MetricsBuffer {
   private buffer: Metric[] = []
   private flushTimer: ReturnType<typeof setTimeout> | null = null
+  // Решение о sampling — один раз на сессию, до добавления метрик
+  private readonly sampled = Math.random() < 0.1
 
   add(metric: Metric) {
+    if (!this.sampled) return
     this.buffer.push(metric)
-
-    // Sampling: отправлять только 10% сессий
-    if (Math.random() > 0.1) return
 
     if (!this.flushTimer) {
       this.flushTimer = setTimeout(() => this.flush(), 3000)
@@ -536,7 +538,7 @@ const observer = new PerformanceObserver((list) => {
     if (entry.duration < 200) continue   // интересуют только тяжёлые блоки
 
     const scripts = entry.scripts.map(s => ({
-      url: s.name.slice(0, 120),
+      url: s.sourceURL.slice(0, 120),
       duration: Math.round(s.duration),
       invoker: s.invoker?.slice(0, 80),  // функция-источник
     }))
@@ -630,7 +632,7 @@ BFCache restores дают аномально низкий LCP (~0ms). Prefetch n
 > «Добавить RUM pipeline:
 > 1. `npm install web-vitals@6.2.3`.
 > 2. Файл `src/analytics/vitals.ts`: подписаться на `onLCP`, `onINP`, `onCLS`, `onFCP`, `onTTFB`.
-> 3. Отправка через `navigator.sendBeacon('/api/vitals', JSON.stringify({name, value, rating, id, navigationType}))`.
+> 3. Отправка через `navigator.sendBeacon('/api/vitals', JSON.stringify({ name: metric.name, value: metric.value, rating: metric.rating, id: metric.id, navigationType: metric.navigationType }))`.
 > 4. Sampling 10%: `if (Math.random() > 0.1) return` до отправки.
 > 5. Flush при `visibilitychange → hidden`.
 > 6. Импортировать и вызывать `initVitals()` в entry point после first paint (не в head).»

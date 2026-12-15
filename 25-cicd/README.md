@@ -502,6 +502,7 @@ runs:
   steps:
     - uses: actions/checkout@v7
     - uses: actions/setup-node@v7
+      id: cache
       with:
         node-version: ${{ inputs.node-version }}
         cache: 'npm'
@@ -563,7 +564,7 @@ jobs:
 
 ### Контекст
 
-AI-Architect-Course: 58 модулей в Markdown, сборка в один HTML (course.html, ~6.7 MB) через `node glossary-links.mjs && node build-html.mjs`. Контент меняется массово (ревизии по 10+ файлов за раз), регрессии — битые ссылки между модулями, артефакты `[^N]`/`[web:NNN]` в код-блоках, сломанные code fences.
+AI-Architect-Course: 58 модулей в Markdown, сборка в один HTML (course.html, ~6.7 MB) через `npm run check` (glossary-links → build-html → audit). Контент меняется массово (ревизии по 10+ файлов за раз), регрессии — битые ссылки между модулями, артефакты `[^N]`/`[web:NNN]` в код-блоках, сломанные code fences.
 
 ### Задача
 
@@ -587,8 +588,7 @@ jobs:
       - uses: actions/setup-node@v7
         with: { node-version: 24, cache: 'npm' }
       - run: npm ci
-      - run: node glossary-links.mjs   # битые ссылки на модули → fail
-      - run: node build-html.mjs       # сломанные модули → fail
+      - run: npm run check   # glossary-links → build-html → audit; любая ошибка → fail
 ```
 
 - Массовые ревизии (50+ файлов) стали безопасными: битый модуль ловится за минуту, а не «когда кто-то откроет страницу»;
@@ -599,7 +599,7 @@ jobs:
 
 1. **CRLF ломал сборку**: правки на Windows иногда конвертировали файлы в CRLF — `build-html.mjs` работал, но диффы становились нечитаемыми (весь файл). Фикс — в конвенции репо: LF обязателен, проверка переносов — часть ревизии.
 2. **Сломанный код-блок в Markdown не роняет сборку**: непарные ` ``` ` проглатывались markdown-it, но ломали HTML. Контроль количества fences — отдельная проверка в скрипте сборки.
-3. **`course.html` в .gitignore**: генерируемый артефакт не коммитится — CI собирает и проверяет, но не публикует артефакт вручную: Pages/релиз берут свежую сборку из CI.
+3. **`course.html` коммитится** (в `.gitignore` — устаревший `index.html`): собранный учебник — это и есть продукт, CI пересобирает и проверяет его на каждом изменении.
 
 ### Вывод, противоречащий интуиции
 
@@ -673,7 +673,7 @@ needs: [lint, test, typecheck]
 GitHub маскирует secrets в логах, но только точные совпадения. Base64, JSON, URL-encoded форматы — не маскируются. Никогда не выводить secrets в stdout явно.
 
 **4. `runs-on: ubuntu-latest` без пининга**
-`ubuntu-latest` меняется (сейчас 24.04). При смене версии — изменение поведения инструментов. Для production pipeline — пинить: `ubuntu-24.04`.
+`ubuntu-latest` меняется (сейчас 26.04). При смене версии — изменение поведения инструментов. Для production pipeline — пинить: `ubuntu-24.04`.
 
 **5. Хранить долгоживущие cloud credentials в secrets**
 AWS_ACCESS_KEY_ID + AWS_SECRET_ACCESS_KEY живут вечно — скомпрометированы при утечке secrets. Переходить на OIDC.
@@ -717,7 +717,7 @@ deploy:
 > `build` после всех трёх через `needs: [lint, typecheck, test]`.
 > `deploy` только на main, после build, `environment: production`.
 > Каждый job: `actions/checkout@v7` + `actions/setup-node@v7` с `cache: 'npm'` + `npm ci`.
-> `concurrency: group: ${{ github.workflow }}-${{ github.ref }}, cancel-in-progress: true`.
+> `concurrency: group: ${{ github.workflow }}-${{ github.ref }}, cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}` (main-деплой не отменять).
 > Глобальные `permissions: contents: read`. Пинить `runs-on: ubuntu-24.04`.»
 
 Формула: jobs (lint/typecheck/test/build/deploy) + needs-граф + concurrency + permissions + пининг runner + npm ci.

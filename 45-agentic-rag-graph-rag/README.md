@@ -218,7 +218,7 @@ interface VerificationResult {
 | Метрика | Что измеряет | Как считать |
 |:--|:--|:--|
 | Faithfulness | нет ли галлюцинаций | claims из ответа vs источники |
-| Answer relevance | отвечает ли на вопрос | semantic similarity ответа и вопроса |
+| Answer relevance | отвечает ли на вопрос | LLM генерирует вопросы из ответа и сравнивает их с исходным (RAGAS-подход), а не напрямую эмбеддинг ответа с вопросом |
 | Context precision | нужен ли каждый чанк | релевантность чанков в контексте |
 | Citation accuracy | цитата подтверждает claim? | verifier |
 
@@ -369,7 +369,7 @@ Agentic RAG с planner + verifier + temporal filter даст верифицир�
 
 **Задача 3 — Temporal filter**
 
-> Реализуй `filterTemporalDocuments(docs, asOfDate)`. Документ имеет `validFrom`, `validTo`, `supersededBy`. Вернуть только актуальные на `asOfDate`, исключая superseded. Добавь тест: документ с `validTo` в прошлом и `asOfDate` после — исключён.
+> Реализуй `filterTemporalDocuments(docs, asOfDate)`. Документ имеет `validFrom`, `validTo`, `supersededBy`. Вернуть только актуальные на `asOfDate` (по `validFrom`/`validTo`), не исключая `supersededBy`: документ, действовавший на дату, — исторически верный ответ. Добавь тест: документ с `validTo` в прошлом и `asOfDate` после — исключён.
 
 ---
 

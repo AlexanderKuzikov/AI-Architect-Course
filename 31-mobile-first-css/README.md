@@ -74,8 +74,8 @@
 
 ```
 Desktop-first проблемы:
-  1. Override cascade: каждый `max-width` добавляет specificity
-     и увеличивает шансы неожиданного поведения
+  1. Override cascade: каждый `max-width` требует переопределения в порядке каскада
+     (specificity растёт только от селекторов), и растут шансы неожиданного поведения
   2. Браузер загружает все стили включая desktop-only
      (нет механизма conditional loading для CSS в одном файле)
   3. Логика «по умолчанию = сложный layout» противоречит
@@ -298,7 +298,7 @@ Container query решает:
 /* Style queries: адаптация к CSS custom property родителя */
 .theme-container {
   --theme: dark;
-  container-type: style;
+  container-type: normal; /* style-queries работают и без style-типа */
 }
 
 @container style(--theme: dark) {
@@ -551,7 +551,7 @@ inset-inline: auto 1rem;  /* = left: auto; right: 1rem (LTR) */
 
 **2. Фиксированные pixel размеры для шрифтов и spacing на мобильном**
 ```css
-/* ❌ Шрифт не масштабируется при zoom → fail WCAG */
+/* ❌ px не учитывает базовый размер шрифта пользователя (WCAG 1.4.4) */
 .body { font-size: 14px; }
 
 /* ✅ rem + fluid type (clamp) */
@@ -668,7 +668,7 @@ Mobile-first cascade (базовый layout под мобильный, `min-widt
 - [ ] Desktop-first media queries — mobile users платят за загрузку desktop-стилей
 - [ ] `max-width: 0` пиксели вместо `rem` — ломается при изменении базового шрифта
 - [ ] `@media (min-width: 1200px)` без mobile defaults — desktop стили не наследуются от mobile
-- [ ] `touch-action: manipulation` не добавлен на кнопки — 300ms задержка на iOS
+- [ ] `touch-action: manipulation` не добавлен на кнопки — double-tap zoom; 300ms-задержка на современных мобильных браузерах с правильным viewport не актуальна
 - [ ] `input[type="text"]` без `font-size: 16px` на iOS — авто-зум при фокусе
 - [ ] Тестировать только на desktop DevTools mobile view — эмуляция ≠ реальное устройство
 

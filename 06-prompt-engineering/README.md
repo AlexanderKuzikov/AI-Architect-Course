@@ -891,7 +891,7 @@ response = client.chat.completions.create(
     model=MODEL,
     messages=messages,
     response_format={"type": "json_schema", ...},
-    stream=True  # дельты показываем пользователю, финальный JSON — после [DONE]
+    stream=True  # дельты показываем пользователю, финальный JSON — после завершения потока
 )
 ```
 

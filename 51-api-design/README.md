@@ -464,12 +464,31 @@ Idempotency-Key: 7f3c-2026-08-06-001
 **Форматы данных.** 1С исторически работает с датами как `DD.MM.YYYY` и числами с запятой и пробелами-разделителями. REST/JSON должен принимать и отдавать нормализованные форматы, а нормализацию «человеческих» форм делать в сервисном слое (из практики модуля 17 — 1С-строки «1 234,56», даты-строки):
 
 ```go
-// Сервисный слой нормализует вход, а не контракт
-func parseRusDecimal(s string) (float64, error) {
+// Сервисный слой нормализует вход, а не контракт.
+// Деньги — целые копейки (int64), не float64: float теряет копейки.
+func parseRusDecimal(s string) (int64, error) {
     s = strings.ReplaceAll(s, " ", "")
     s = strings.ReplaceAll(s, "\u00A0", "") // неразрывный пробел
     s = strings.ReplaceAll(s, ",", ".")
-    return strconv.ParseFloat(s, 64)
+    if !regexp.MustCompile(`^-?\d+(\.\d{1,2})?$`).MatchString(s) {
+        return 0, fmt.Errorf("bad amount: %q", s) // 3+ знака после точки — ошибка
+    }
+    parts := strings.SplitN(s, ".", 2)
+    frac := "00"
+    if len(parts) == 2 {
+        frac = (parts[1] + "00")[:2]
+    }
+    neg := strings.HasPrefix(parts[0], "-")
+    whole, err := strconv.ParseInt(strings.TrimPrefix(parts[0], "-"), 10, 64)
+    if err != nil {
+        return 0, err
+    }
+    kop, _ := strconv.ParseInt(frac, 10, 64)
+    v := whole*100 + kop
+    if neg {
+        v = -v
+    }
+    return v, nil
 }
 ```
 
@@ -776,7 +795,7 @@ CourtDesk живёт в доверенной локалке без автори�
 > «Добавь импорт документов по ссылке»
 
 Хорошая формулировка:
-> «Реализуй POST /v1/import/cases/{id}/documents с полем `source_url`. Валидация: только https, allowlist доменов судов из конфига, резолв DNS с проверкой — все IP не private/loopback/link-local (169.254/16, 10/8, 172.16/12, 192.168/16, ::1, fe80::/10), fetch по IP с DNS-pinning, лимит размера 20 МБ. Ошибки — коды `URL_BLOCKED`, `URL_DOWNLOAD_FAILED`. Напиши тесты на private-IP-домен и redirect на внутренний адрес (SSRF).»
+> «Реализуй POST /v1/import/cases/{id}/documents с полем `source_url`. Валидация: только https, allowlist доменов судов из конфига, резолв DNS с проверкой — все IP не private/loopback/link-local (10/8, 172.16/12, 192.168/16, 127.0.0.0/8, 0.0.0.0/8, 100.64.0.0/10, 169.254/16, 224/4, 240/4, ::1, fc00::/7, fe80::/10, ::ffff:0:0/96), проверять все resolved IP и финальный URL после редиректов, fetch по IP с DNS-pinning, лимит размера 20 МБ. Ошибки — коды `URL_BLOCKED`, `URL_DOWNLOAD_FAILED`. Напиши тесты на private-IP-домен и redirect на внутренний адрес (SSRF).»
 
 Формула: валидация URL + private-range + DNS-pinning + лимиты + SSRF-тесты.
 

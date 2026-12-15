@@ -215,7 +215,7 @@ const REDIS_OPTIONS: RedisOptions = {
 
   // Reconnect
   retryStrategy: (times) => {
-    if (times > 10) return null; // прекратить после 10 попыток
+    // не возвращать null: ioredis навсегда остановит reconnect до ручного connect()
     return Math.min(times * 200, 5_000); // 200ms, 400ms, ..., 5s
   },
 
@@ -512,11 +512,17 @@ class WriteBehindCache<T> {
     if (this.dirty.size === 0) return;
 
     const entries = [...this.dirty.entries()];
-    this.dirty.clear();
-
-    await Promise.allSettled(
+    // Не чистим dirty до записи: сбой persistFn иначе теряет запись навсегда.
+    // Ключ удаляем только после успешного persist и если значение не успело измениться.
+    const results = await Promise.allSettled(
       entries.map(([key, { value }]) => this.persistFn(key, value))
     );
+    results.forEach((r, i) => {
+      if (r.status === 'fulfilled') {
+        const [key, entry] = entries[i];
+        if (this.dirty.get(key) === entry) this.dirty.delete(key);
+      }
+    });
   }
 
   async stop(): Promise<void> {
@@ -610,24 +616,36 @@ await invalidateTag(`user:${userId}`); // инвалидирует все свя
 // T2: delete cache
 // T1: set cache(v1) ← перезаписал v2 устаревшим значением!
 
-// ✅ Решение: SET с версией (optimistic locking)
+// ✅ Решение: атомарный compare-and-set через Lua (optimistic locking).
+// GET + SETEX двумя командами — гонка: два процесса прочитают одно состояние,
+// оба пройдут проверку и старый перезапишет новый.
+const CAS_SET = `
+local cur = redis.call('GET', KEYS[1])
+if cur then
+  local ok, obj = pcall(cjson.decode, cur)
+  if ok and obj.updatedAt and obj.updatedAt >= ARGV[1] then
+    return 0
+  end
+end
+redis.call('SETEX', KEYS[1], tonumber(ARGV[2]), ARGV[3])
+return 1
+`;
+
 async function safeSetCache<T extends { updatedAt: Date }>(
   key: string,
   value: T,
   ttlSeconds: number
-): Promise<void> {
+): Promise<boolean> {
   const redis = getRedis();
-  const existing = await redis.get(key);
-
-  if (existing) {
-    const cached = JSON.parse(existing) as T;
-    // Не перезаписывать если в кэше более свежая версия
-    if (new Date(cached.updatedAt) > value.updatedAt) {
-      return;
-    }
-  }
-
-  await redis.setex(key, ttlSeconds, JSON.stringify(value));
+  const written = await redis.eval(
+    CAS_SET,
+    1,
+    key,
+    value.updatedAt.toISOString(),
+    String(ttlSeconds),
+    JSON.stringify(value)
+  );
+  return written === 1;
 }
 ```
 

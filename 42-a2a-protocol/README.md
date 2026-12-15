@@ -99,17 +99,29 @@ interface AgentCard {
     protocolBinding: string;    // "JSONRPC" | "GRPC" | "HTTP+JSON"
     protocolVersion: string;    // "0.3" | "1.0" — агент может объявить обе
   }[];
+  // capabilities — фичи протокола v1.0, а не тарифы агента
   capabilities: {
-    tasks: string[];           // типы задач: "extraction", "research"
-    maxInputSize: number;      // макс. размер входных данных (chars)
-    maxOutputSize: number;     // макс. размер результата (chars)
-    supportedFormats: string[]; // "json", "markdown", "text"
-    maxConcurrent: number;     // параллельных task
+    streaming: boolean;
+    pushNotifications: boolean;
+    extendedAgentCard?: boolean;
   };
-  securitySchemes: {
-    type: 'none' | 'bearer' | 'oauth2';
-    scopes: string[];
+  // типы задач — в skills; лимиты — в metadata (вне ядра протокола)
+  skills: {
+    id: string;
+    name: string;
+    description: string;
+    tags: string[];             // "extraction", "research"
+  }[];
+  metadata?: {
+    maxInputSize?: number;      // макс. размер входных данных (chars)
+    maxOutputSize?: number;     // макс. размер результата (chars)
+    supportedFormats?: string[];
+    maxConcurrent?: number;     // параллельных task
   };
+  securitySchemes: Record<string, {
+    type: 'apiKey' | 'http' | 'oauth2';
+    scopes?: string[];
+  }>;
 }
 ```
 
@@ -227,9 +239,11 @@ same taskId + same idempotencyKey → same result (no duplicate side effects)
 
 ```typescript
 async function submitTask(task: Task): Promise<Task> {
-  const existing = await taskStore.findByIdempotencyKey(task.idempotencyKey!);
-  if (existing) return existing; // уже создан — вернуть без изменений
-  return taskStore.create(task);
+  // Уникальный индекс по idempotencyKey + атомарный upsert:
+  // check-then-insert под нагрузкой создаёт дубли.
+  // INSERT ... ON CONFLICT (idempotency_key) DO NOTHING RETURNING *,
+  // при конфликте — вернуть существующую запись.
+  return taskStore.upsertByIdempotencyKey(task.idempotencyKey!, task);
 }
 ```
 
@@ -279,7 +293,7 @@ Durable task store — необходимое условие. Без него п
 
 ### 4.1. Аутентификация между агентами
 
-Agent Card объявляет `authentication` — но в multi-agent важнее взаимная аутентификация и делегирование credentials.
+Agent Card объявляет `securitySchemes` и `securityRequirements` — но в multi-agent важнее взаимная аутентификация и делегирование credentials.
 
 | Схема | Когда |
 |:--|:--|

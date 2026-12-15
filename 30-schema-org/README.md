@@ -88,7 +88,7 @@ JSON-LD используется во всём модуле. Причины:
   ✓ Не смешан с HTML — легко менять независимо
   ✓ Легко генерировать программно из CMS данных
   ✓ Нет риска сломать верстку при изменении
-  ✓ Единственный формат, который Google разрешает размещать в `<body>`
+  ✓ Допустим и в `<head>`, и в `<body>`; Google также поддерживает Microdata и RDFa
 ```
 
 ### Базовая структура
@@ -213,7 +213,7 @@ JSON-LD используется во всём модуле. Причины:
 }
 ```
 
-**Ловушка**: `priceValidUntil` рекомендован Google для стабильного rich result. Без него дата «сгорания» цены неизвестна и Google может не показывать цену. Дата должна быть в будущем.
+**Ловушка**: `priceValidUntil` рекомендован Google, если у цены/акции есть срок. Для постоянной цены он не нужен, а прошедшая дата скрывает предложение. Дата должна быть в будущем и из данных акции, а не «31 декабря» по умолчанию.
 
 ### Article / BlogPosting
 
@@ -356,12 +356,13 @@ Breadcrumbs отображаются в SERP вместо URL — повышаю
   ]
 }
 
-// Страница 2 — ссылка по @id, Google знает что это то же самое
+// Страница 2 — ссылка по @id. Надёжного объединения сущностей между
+// разными HTML-страницами Google не гарантирует: держите полный объект
+// Organization в @graph на странице-потребителе
 {
   "@type": "Article",
   "publisher": {
     "@id": "https://example.com/#organization"
-    // Google дополняет из первого определения — имя, лого и т.д.
   }
 }
 ```
@@ -488,11 +489,13 @@ async function validateSchemaMarkup(distDir: string) {
           errors.push(`${file}: missing @type in schema block ${i + 1}`)
         }
 
-        // Проверить ISO 8601 даты
-        const dateFields = ['datePublished', 'dateModified', 'priceValidUntil']
-        for (const field of dateFields) {
-          if (parsed[field] && isNaN(Date.parse(parsed[field]))) {
-            errors.push(`${file}: invalid date format in ${field}: ${parsed[field]}`)
+        // Проверить ISO 8601 regex-ом (Date.parse принимает и не-ISO даты)
+        // и не только верхний уровень: priceValidUntil лежит внутри offers
+        const iso = /^\d{4}-\d{2}-\d{2}(T|$)/
+        const dates = [parsed.datePublished, parsed.dateModified, ...(parsed.offers ?? []).map(o => o.priceValidUntil)]
+        for (const value of dates) {
+          if (value && !iso.test(value)) {
+            errors.push(`${file}: invalid date format: ${value}`)
           }
         }
 
@@ -644,11 +647,11 @@ Google проверяет соответствие: разметка с ratingVa
 
 **Хорошая формулировка:**
 > «JSON-LD Product schema из WooCommerce REST API данных:
-> Обязательные поля: name, image (массив), sku, offers.price, offers.priceCurrency (RUB), offers.priceValidUntil (конец текущего года), offers.availability (InStock/OutOfStock → schema.org URI), offers.itemCondition (NewCondition).
+> Обязательные поля: name, image (массив), sku, offers.price, offers.priceCurrency (RUB), offers.priceValidUntil — из даты окончания акции, если она есть, offers.availability (InStock/OutOfStock → schema.org URI), offers.itemCondition (NewCondition).
 > aggregateRating только если product.rating_count > 0.
 > brand.name из product.brands[0].name если есть.
 > @id: `https://example.com/product/${product.slug}#product`.
-> priceValidUntil: `new Date(new Date().getFullYear(), 11, 31).toISOString().split('T')[0]`.»
+> priceValidUntil: брать из данных акции; форматировать YYYY-MM-DD локально (не toISOString — он в UTC сдвигает дату).»
 
 Формула: required-поля Product/Offer + данные из WooCommerce REST API + aggregateRating только при отзывах + @id + priceValidUntil.
 

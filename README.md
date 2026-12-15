@@ -10,9 +10,9 @@
 
 Курс для AI-архитекторов: 58 модулей — RAG, MCP, A2A, agent memory, desktop, cost engineering, API design, resilience, организация кода, передача состояния, бухгалтерия и налоговый контроль. Мультиязычные примеры (JS/TS/PHP/Python/Go), Node build scripts.
 
-- **58 модулей** — RAG, MCP, A2A, agent memory, desktop, API design, организация кода, бухгалтерия и другие темы.
 - **Мультиязычность** — примеры на JS, TS, PHP, Python, Go.
-- **Build scripts** — автоматизация сборки и публикации.
+- **Сборка и аудит** — `npm run check`: собирает `course.html` и проверяет модули.
+- **Готовый учебник** — [`course.html`](course.html) в корне репозитория.
 
 ## Быстрый старт
 

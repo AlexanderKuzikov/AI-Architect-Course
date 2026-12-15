@@ -93,7 +93,7 @@ Timeline для: Cache-Control: max-age=60, stale-while-revalidate=3600
 0s      60s           3660s
 │───fresh───│──stale (SWR)──│──stale (не отдавать)──
 │            │               │
-│  Отдаём    │  Отдаём STALE │  404 / fetch from origin
+│  Отдаём    │  Отдаём STALE │  fetch из origin (200) или 5xx
 │  из кеша   │  + фоновый    │
 │  мгновенно │  fetch → update кеш
 │
@@ -365,7 +365,7 @@ self.addEventListener('activate', (event: ExtendableEvent) => {
 
 **skipWaiting + clients.claim() и BREAKING CHANGES**: если новый SW с `skipWaiting()` активируется пока старая страница ещё открыта — страница продолжает использовать старые ассеты но SW уже новый. При несовместимых API изменениях → runtime error. Решение: `skipWaiting()` только если изменения backwards-compatible, иначе ждать reload.
 
-**SW и POST/PUT/DELETE**: fetch event перехватывает ВСЕ запросы. `Network Only` для mutations — обязательно, иначе SW может попытаться кешировать POST ответ.
+**SW и POST/PUT/DELETE**: Cache API хранит только GET (`cache.put()` для POST бросит TypeError). Для mutations нужен `NetworkOnly` своим маршрутом, иначе общий GET-маршрут попытается отдать им кеш.
 
 **Почему это важно архитектору:** Service Worker регистрируется один раз на origin и живёт между сессиями. Баг в SW → сломанный сайт для всех пользователей до следующего деплоя. Обязателен offline fallback (`/offline.html`) и явная стратегия инвалидации.
 
@@ -439,50 +439,48 @@ registerRoute(
   })
 )
 
-// Мутации — Network Only (никогда не кешировать)
-registerRoute(
-  ({ request }) =>
-    ['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method),
-  new NetworkOnly()
-)
-
-// Background Sync для offline mutations
+// Мутации — только Network Only. У каждого метода свой маршрут:
+// третий аргумент registerRoute — method, по умолчанию 'GET', поэтому без него
+// POST/PUT-маршрут никогда не сработает
 const bgSyncPlugin = new BackgroundSyncPlugin('mutations-queue', {
   maxRetentionTime: 24 * 60,  // 24 часа
 })
 
-registerRoute(
-  ({ url, request }) => url.pathname.startsWith('/api/') &&
-    (request.method === 'POST' || request.method === 'PUT'),
-  new NetworkOnly({ plugins: [bgSyncPlugin] })
-)
+for (const method of ['POST', 'PUT', 'PATCH', 'DELETE'] as const) {
+  registerRoute(
+    ({ url }) => url.pathname.startsWith('/api/'),
+    new NetworkOnly({ plugins: method === 'PUT' || method === 'POST' ? [bgSyncPlugin] : [] }),
+    method
+  )
+}
 ```
 
 ### vite-plugin-pwa конфиг
 
 ```typescript
 // vite.config.ts
+import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
 export default defineConfig({
   plugins: [
     VitePWA({
+      // Свой sw.ts с precacheAndRoute/registerRoute требует injectManifest;
+      // по умолчанию generateSW соберёт другой SW и src/sw.ts не используется
+      strategies: 'injectManifest',
+      srcDir: 'src',
+      filename: 'sw.ts',
       registerType: 'autoUpdate',  // автоматически обновлять SW
       // 'prompt': показывать пользователю кнопку "обновить"
       injectRegister: 'auto',
 
-      workbox: {
+      injectManifest: {
         // Какие файлы precache (Workbox генерирует manifest)
         globPatterns: ['**/*.{js,css,html,ico,png,avif,webp,woff2}'],
         globIgnores: ['**/node_modules/**', '**/stats.html'],
 
-        // Navigation fallback: при offline отдаём оболочку приложения
-        navigateFallback: '/index.html',
-        navigateFallbackDenylist: [/^\/api\//],
-
-        runtimeCaching: [
-          // Дополнительные runtime правила
-        ],
+        // navigateFallback и runtimeCaching — опции generateSW;
+        // в injectManifest их настраивают в sw.ts (NavigationRoute / registerRoute)
       },
 
       manifest: {
@@ -607,7 +605,10 @@ location / {
 #!/bin/bash
 # deploy.sh — сборка с хэшами + деплой одной командой
 npm run build   # генерирует style.<hash>.css, main.<hash>.js
-rsync -a --delete dist/ server:/var/www/site/
+# Версионные каталоги + симлинк: старые ассеты живут, пока открыты старые вкладки
+RELEASE="$(date +%Y%m%d%H%M%S)"
+rsync -a dist/ "server:/var/www/releases/$RELEASE/"
+ssh server "ln -sfn /var/www/releases/$RELEASE /var/www/site && ls -dt /var/www/releases/* | tail -n +6 | xargs -r rm -rf"
 ```
 
 - Ассеты: уникальные имена с хэшем — новый деплой = новые URL, старые файлы в кеше браузеров валидны для старых страниц;
@@ -618,7 +619,7 @@ rsync -a --delete dist/ server:/var/www/site/
 
 1. **Пользовательский кеш не сдаётся**: даже с `no-cache` у пользователя в браузере мог остаться старый HTML (обходные кеши, превью-прокси). `stale-while-revalidate` для HTML вместо жёсткого no-cache: фоновая ревалидация.
 2. **«Горячая правка» без пересборки**: поправили одну строчку в `assets/style.css` на сервере — тот же URL, старое содержимое в кешах на год. Правило: правки только через сборку с хэшами, никогда руками в dist.
-3. **Пропуск `--delete` в rsync**: старые файлы копились годами — «ассеты с хэшами» превращались в свалку. `--delete` обязателен, иначе каталог растёт с каждым деплоем.
+3. **`rsync --delete` поверх единственного каталога**: удаляет ассеты прошлого релиза сразу — старые вкладки и закешированный HTML запросят старый chunk и получат 404. Правильно: версионные каталоги/симлинк и держать N прошлых релизов, чистить с задержкой.
 
 ### Вывод, противоречащий интуиции
 
@@ -679,7 +680,7 @@ cache.addAll(['/offline.html'])
 ```typescript
 // ❌ Случайно перехватить и кешировать POST
 self.addEventListener('fetch', event => {
-  event.respondWith(cacheFirst(event.request))  // кеширует POST!
+  event.respondWith(cacheFirst(event.request))  // Cache API хранит только GET: для POST put() бросит TypeError
 })
 
 // ✅ Явная проверка метода

@@ -831,7 +831,7 @@ def build_validation_set(all_courts: list) -> list:
 > Принимает Pydantic V2 модель, возвращает dict для `response_format.json_schema.schema`.
 > Трансформации: `$defs` → `definitions`, пути `#/$defs/` → `#/definitions/`,
 > добавить `"additionalProperties": false` ко всем объектным субсхемам рекурсивно.
-> Бросает `ValueError` если схема содержит рекурсивные `$ref`.
+> Если backend не поддерживает рекурсию — бросает `ValueError` на схеме с рекурсивными `$ref` (у части провайдеров это валидная схема, проверяй свой backend).
 > Unit-тесты: простая схема, nested объект, Optional поля, схема с $defs.»
 
 ---
@@ -861,7 +861,7 @@ def build_validation_set(all_courts: list) -> list:
 - [ ] `additionalProperties: false` на всех объектных типах
 - [ ] `max_length` / `maxItems` на массивах
 - [ ] Отдельные схемы для extraction и для хранения
-- [ ] Нет рекурсивных `$ref` — проверено до компиляции grammar
+- [ ] Рекурсивные `$ref` — проверено, поддерживает ли их выбранный backend; если нет — структура сплющена до компиляции grammar
 
 ### Constrained Decoding
 - [ ] `strict: True` + все поля в `required` + `additionalProperties: false` — комплект

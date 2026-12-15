@@ -294,7 +294,7 @@ inlineCriticalCSS('./dist')
 
 ### Astro — автоматический inline
 
-Astro автоматически инлайнит `<style>` из `.astro` компонентов и скоупирует их:
+Astro скоупит `<style>` из `.astro` компонентов; по умолчанию стили уходят в CSS-файл. Инлайн управляется `build.inlineStylesheets` (auto — только мелкие, always — все):
 
 ```astro
 ---
@@ -304,7 +304,7 @@ Astro автоматически инлайнит `<style>` из `.astro` ком
   <nav>...</nav>
 </header>
 
-<!-- Эти стили автоматически инлайнятся в HTML output -->
+<!-- Стили скоупятся; инлайн зависит от build.inlineStylesheets -->
 <style>
   .site-header {
     display: flex;
@@ -315,7 +315,7 @@ Astro автоматически инлайнит `<style>` из `.astro` ком
 </style>
 ```
 
-**Astro + глобальный CSS**: компонентные стили инлайнятся, глобальный CSS (`import './global.css'`) — остаётся как `<link>`. Для критичных глобальных стилей — `<style is:global>` или вынести в `<head>` напрямую.
+**Astro + глобальный CSS**: глобальный CSS (`import './global.css'`) остаётся `<link>`, компонентные стили инлайнятся только при `build.inlineStylesheets: 'always'` или `<style is:inline>`. `<style is:global>` снимает только scoping и инлайн не гарантирует..
 
 ### Next.js — ручной pipeline
 
@@ -419,13 +419,17 @@ module.exports = function(eleventyConfig) {
 <!-- ❌ Render-blocking: два round-trips до загрузки шрифта -->
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700" rel="stylesheet">
 
-<!-- ✅ Preconnect + display=optional -->
+<!-- ✅ Preconnect + асинхронная загрузка CSS шрифтов + display=optional -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link
   href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=optional"
   rel="stylesheet"
+  media="print" onload="this.media='all'"
 />
+<noscript>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=optional" rel="stylesheet" />
+</noscript>
 
 <!-- ✅✅ Лучше: self-hosted шрифты — нет cross-origin round-trip -->
 <style>
@@ -550,7 +554,7 @@ Beasties по умолчанию использует один viewport. Hero н
 
 **6. Применять `content-visibility` к above-fold**
 ```css
-/* ❌ Браузер будет пропускать layout/paint для видимого контента */
+/* ❌ Выигрыша на above-fold нет, зато containment-эффекты (sticky, размеры) */
 .hero { content-visibility: auto; }
 
 /* ✅ Только below-fold секции */

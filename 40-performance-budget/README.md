@@ -46,7 +46,7 @@
   Images above-fold:< 500 KB  — прямое влияние на LCP
   Fonts:            < 100 KB  — render-blocking + CLS
   Third-party:      < 200 KB  — неконтролируемый код
-  Total page weight:< 1.5 MB  — 3G загрузка ~4s
+  Total page weight:< 1.5 MB  — ~8s Fast 3G / ~30s Slow 3G
 
 Metric бюджеты:
   LCP:   ≤ 2500ms
@@ -55,9 +55,9 @@ Metric бюджеты:
   TBT:   ≤ 200ms   (lab proxy для INP)
   FCP:   ≤ 1800ms
 
-  Lighthouse scores (пороги для merge):
-  Performance: ≥ 80 — проходит, < 80 — предупреждение, < 70 — блокирует merge
-  Accessibility: ≥ 90 — блокирует merge
+  Lighthouse scores (в CI — warn; error только для детерминированных аудитов):
+  Performance: ≥ 80 — проходит, < 80 — предупреждение
+  Accessibility: ≥ 90 — предупреждение; блокируют отдельные audit-assertions (см. lighthouserc)
 ```
 
 ### Принципы определения бюджетов
@@ -86,16 +86,17 @@ Metric бюджеты:
 
 ### BundleMon — PR-level мониторинг
 
-```yaml
-# bundlemon.config.json
+Файл `bundlemon.config.json` — строгий JSON без комментариев:
+
+```json
 {
   "baseDir": "./dist",
   "files": [
     {
-      "path": "assets/index-*.js",      // glob с хешем
+      "path": "assets/index-*.js",
       "friendlyName": "Main JS bundle",
       "maxSize": "300kb",
-      "maxPercentIncrease": 5           // warn если +5% vs base branch
+      "maxPercentIncrease": 5
     },
     {
       "path": "assets/vendor-*.js",
@@ -112,9 +113,9 @@ Metric бюджеты:
   ],
   "reportOutput": [
     ["github", {
-      "checkRun": true,       // GitHub Check на PR
-      "commitStatus": true,   // commit status (green/red)
-      "prComment": true       // комментарий с таблицей изменений
+      "checkRun": true,
+      "commitStatus": true,
+      "prComment": true
     }]
   ]
 }
@@ -346,7 +347,6 @@ ERROR (блокирует merge):
   ✓ Bundle size превышен (детерминировано, значимо)
   ✓ Отсутствует gzip/brotli compression
   ✓ Render-blocking resources появились
-  ✓ Images без width/height (CLS риск)
   ✓ JS bundle > hard limit (для этого проекта — 300 KB)
 
 WARN (уведомляет, не блокирует):

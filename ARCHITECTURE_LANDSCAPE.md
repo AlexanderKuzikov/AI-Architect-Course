@@ -311,9 +311,9 @@ graph TD
         K1 --> K2
         K2 --> K3
         D1[14 OOXML] -.-> K2
-        D3[17 XLSX] -.-> K2
+        D4 -.-> K2
         E2 -.-> K2
-        G2[10 VLM] -.-> K3
+        B5 -.-> K3
         B4 -.-> K3
     end
 
